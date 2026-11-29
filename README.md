@@ -2,6 +2,8 @@
 
 StratumKB is a local knowledge workbench for agentic engineering. Use it to connect project knowledge to source code and documentation, give agents bounded context for a task, and evaluate changes to retrieval against identical starting workspaces.
 
+New here? Start with [Using StratumKB with agents](docs/using-with-agents.md) for a guided first task, project setup and copyable agent prompts.
+
 ## Try it
 
 The demo uses a synthetic job queue and its retry policy. It requires Git, Python 3.12 or newer, and SQLite with FTS5 on Linux.
@@ -48,6 +50,7 @@ For implementation work, start with the compact [handoff](planning/handoff.md), 
 | [AGENTS.md](AGENTS.md) | Operational instructions |
 | [GOAL.md](GOAL.md) | Enduring objectives and principles |
 | [Roadmap](TODO.md) | High-level future directions |
+| [Using with agents](docs/using-with-agents.md) | Human guide to setup, task prompts and everyday research |
 | [Architecture](docs/architecture.md) | Components, identity, evidence and publication contracts |
 | [Retrieval](docs/retrieval.md) | Supported operations, budgets and evidence navigation |
 | [Knowledge](docs/knowledge.md) | Schemas, authoring and maintenance |

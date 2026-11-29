@@ -2,7 +2,7 @@
 
 StratumKB is a local knowledge workbench for agentic engineering. Use it to connect project knowledge to source code and documentation, give agents bounded context for a task, and evaluate changes to retrieval against identical starting workspaces.
 
-New here? Start with [Using StratumKB with agents](docs/using-with-agents.md) for a guided first task, project setup and copyable agent prompts.
+New here? Start with [Using StratumKB with agents](docs/using-with-agents.md) for one-time setup and persistent instructions that make retrieval and relevant knowledge maintenance part of the agent’s normal workflow.
 
 ## Try it
 
@@ -50,7 +50,7 @@ For implementation work, start with the compact [handoff](planning/handoff.md), 
 | [AGENTS.md](AGENTS.md) | Operational instructions |
 | [GOAL.md](GOAL.md) | Enduring objectives and principles |
 | [Roadmap](TODO.md) | High-level future directions |
-| [Using with agents](docs/using-with-agents.md) | Human guide to setup, task prompts and everyday research |
+| [Using with agents](docs/using-with-agents.md) | Setup and persistent instructions for autonomous research and knowledge maintenance |
 | [Architecture](docs/architecture.md) | Components, identity, evidence and publication contracts |
 | [Retrieval](docs/retrieval.md) | Supported operations, budgets and evidence navigation |
 | [Knowledge](docs/knowledge.md) | Schemas, authoring and maintenance |

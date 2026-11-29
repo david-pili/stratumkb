@@ -1,147 +1,161 @@
 # Using StratumKB with agents
 
-StratumKB gives your coding agent a searchable set of project sources and a place to keep useful research between sessions. You give the agent an engineering task; it runs local commands to find previous findings, inspect evidence, make changes and validate them.
+Give your agent an engineering objective and let it manage the research workflow: retrieve prior knowledge, inspect original sources, do the work, validate it and preserve relevant discoveries. Once project instructions establish this behavior, you should not need to request searches, record authoring or index updates separately.
 
-You can use any agent that can run Python commands and read local files. There is no model account to connect or agent integration to install. StratumKB does not run the agent or automatically add information to its context. The agent uses its CLI, or you run commands and share the relevant output.
+StratumKB supplies local Python tools; your agent supplies the decisions and executes the workflow. This behavior comes from persistent agent instructions, not a background service or automatic tool hook. Use an agent that can run commands and read and write the project and its knowledge workspace.
 
-## Try one task first
+## Set up once
 
-You need Git, Python 3.12 or newer, and Python's SQLite with FTS5 support. Start in the StratumKB checkout and choose a destination that does not already exist:
-
-```sh
-python3 tools/context_demo.py ./agent-demo
-cd agent-demo/knowledge
-export STRATUMKB_PROFILE=engineering
-export STRATUMKB_SOURCE_ROOT="$(cd ../source && pwd -P)"
-python3 tools/context_index.py check
-```
-
-This creates two small Git repositories: `knowledge/` contains the tools and retry-policy documentation; `source/` contains a Python job queue. The demo builds its index automatically.
-
-Open your agent with access to both directories. Start it from this shell if it inherits environment variables; otherwise give it the absolute paths and have it set those variables for its commands. Give it this task:
-
-> Investigate the synthetic job queue in this demo. Explain how retries are delayed, how many attempts are allowed by default, and what happens after the last failure. Use StratumKB to find relevant documentation and source, then inspect the originals. Distinguish what the code says from anything you actually execute. Cite paths and line numbers. Do not change the code.
->
-> The knowledge workspace is the current directory. The source checkout is the sibling `../source` directory. Use the engineering profile. Start with `docs/retry-policy.md` if discovery returns no curated knowledge.
-
-The agent can begin with:
-
-```sh
-python3 tools/context_index.py goal 'retry policy'
-python3 tools/context_index.py search backoff --kind doc
-python3 tools/context_index.py search retry_delay --kind source
-python3 tools/context_index.py read source/src/retry.py --line 1 --lines 40
-python3 tools/context_index.py read source/src/queue.py --line 1 --lines 60
-```
-
-The initial demo has no authored research records. A “No curated match” response from `goal` is expected; lexical `search` still finds documentation and code. A useful answer should identify the capped exponential delay, the default three attempts and the final exception, with evidence from the policy and queue implementation. It should state whether behavior was tested or only inspected.
-
-## Connect your own project
-
-Keep the knowledge workspace separate from the project you are changing. This makes the project sources easy to relocate and keeps research separate from product code.
+Keep the source project and knowledge workspace separate:
 
 ```text
 work/
-├── project/             Your existing source checkout
-└── project-knowledge/   A StratumKB checkout for this project's research
+├── project/             Source checkout the agent works on
+└── project-knowledge/   StratumKB checkout with research and tools
 ```
 
-Clone StratumKB into `project-knowledge/` using your usual Git workflow. In that checkout, create `context/workspace.json`:
+You need Git, Python 3.12 or newer, and Python's SQLite with FTS5 support. Give the agent the actual source path, a StratumKB checkout it can copy/clone, and a new knowledge destination. The following is a setup task you can copy and fill in:
+
+> Set up StratumKB for this project and make its use part of your normal engineering workflow.
+>
+> Project source: `/absolute/path/to/project`
+> Existing StratumKB checkout: `/absolute/path/to/stratumkb`
+> New knowledge workspace: `/absolute/path/to/project-knowledge`
+>
+> Read the project's existing instructions. Create the knowledge checkout from the supplied StratumKB checkout without modifying the original. Inspect the project and configure a focused set of existing source/documentation paths in `context/workspace.json`. Use `STRATUMKB_PROFILE=engineering` and `STRATUMKB_SOURCE_ROOT` pointing to the project for tool commands. Build and check the index, then verify that a relevant documentation or source query resolves to an original file.
+>
+> Add the persistent workflow instructions below to the project's agent instruction file, preserving existing instructions and using these actual paths. This setup authorizes routine local research, relevant knowledge authoring and index maintenance in the knowledge workspace. Do not create speculative records just to populate it. Complete the setup and report the configured paths, validation and any real blocker.
+
+The agent should choose input paths based on the project rather than assuming every repository has `src/` or `docs/`. A minimal configuration for a project with `src/` is:
 
 ```json
 {"index_paths": ["source/src"]}
 ```
 
-This example assumes your project has a `src/` directory. Change the list to existing paths you want searchable: for example `source/lib`, `source/docs`, or individual files such as `source/README.md`. You can also select a local `docs` directory in the knowledge workspace. Start with the relevant parts of the project rather than indexing everything.
+`source/` is a logical prefix resolving into the separate project checkout. Other paths, such as `docs/design.md`, resolve inside the knowledge workspace. The tools determine the knowledge root from their own location: the agent must run the tools **from the intended knowledge checkout**. It must set environment variables for its tool processes rather than assume they survive between sessions.
 
-From `project-knowledge/`, set the source location and build:
+Text retrieval works without a taxonomy or authored records. The agent should create a project-appropriate taxonomy when a worthwhile structured record first needs one. No game installation or generated SDK is required for ordinary engineering projects.
 
-```sh
-export STRATUMKB_PROFILE=engineering
-export STRATUMKB_SOURCE_ROOT=/absolute/path/to/work/project
-python3 tools/context_index.py build
-python3 tools/context_index.py check
+## Persistent instructions for the agent
+
+Place this block in the instruction file your agent actually reads, such as the project's `AGENTS.md`. Replace the two paths once. These instructions authorize relevant local knowledge maintenance as part of task completion; normal filesystem permissions and explicit task constraints still apply.
+
+```text
+Use StratumKB as part of your engineering workflow.
+
+Source checkout: /absolute/path/to/project
+Knowledge checkout: /absolute/path/to/project-knowledge
+For StratumKB commands, set STRATUMKB_PROFILE=engineering and
+STRATUMKB_SOURCE_ROOT to the source checkout. Run the tools located in the
+knowledge checkout. You may maintain relevant research and generated indexes
+there as part of the task without asking for a separate reminder or approval.
+
+Before unfamiliar work, retrieve relevant prior knowledge with goal/history
+or a bounded context packet. Check index freshness before relying on indexed
+results; build a missing index or review and rebuild stale inputs as needed.
+Fall back to targeted lexical search and original sources when no record
+matches. Use direct source access when the location is already known. Do not
+load the entire corpus or StratumKB implementation plans for ordinary tasks.
+
+Follow evidence to originals before relying on a claim. Distinguish static
+inspection, reported observations, hypotheses and executed validation.
+Complete the requested implementation and appropriate project checks.
+
+During and after useful investigation, preserve discoveries that will reduce
+future work: non-obvious mechanisms, controlled results, meaningful failed
+approaches, limitations and actionable open questions. Retrieve related records
+first; update or link them rather than duplicate them. Skip routine facts,
+mechanically extractable inventories and unsupported speculation.
+
+Use supported templates and the reference utility to construct records and
+source pins. Stabilize cited files before pinning them. Keep evidence scope,
+conditions, applicability and uncertainty explicit. Never promote static
+references into runtime claims or repin changed evidence without reviewing it.
+If needed, create a minimal project-appropriate taxonomy using the documented
+schema. Validate selected records and their links, then build/check once for
+the coherent batch. Serialize builds; never edit generated indexes or hashes.
+Refresh stale affected indexes after source changes before relying on them
+again or handing off the completed research.
+
+Handle ordinary searches, authoring, validation and maintenance autonomously.
+Ask only when missing information, a required permission or an unresolved
+choice materially blocks safe progress. Respect explicit read-only constraints;
+if knowledge cannot be written, finish feasible work and report the gap.
+
+In the final report, include the engineering outcome, validation, knowledge
+records added or updated, index status and material unresolved questions.
+If no discovery warranted a record, say so briefly; do not manufacture one.
 ```
 
-Replace the absolute path before running. A citation such as `source/src/retry.py` now refers to a file in the project checkout; a citation such as `docs/design.md` refers to the knowledge workspace. The `source/` prefix is a logical name, so you do not copy project files into a directory named `source` inside the knowledge workspace.
+If your agent does not read `AGENTS.md`, install the same block in its supported project instructions. StratumKB does not install or enforce those instructions itself.
 
-The tools determine the knowledge root from their own location. Run the tools in **your knowledge checkout**, not another StratumKB checkout, even if your shell is currently inside the project.
+## Everyday use
 
-You can start with text search alone. No taxonomy, authored records, game installation or generated SDK is required. Add structured knowledge when you have a discovery worth preserving.
+After setup, your task prompt can stay focused on the engineering outcome:
 
-## Give the agent a task and working rules
+> Fix [concrete problem]. Success means [observable behavior and relevant checks].
 
-State the desired outcome and how to verify it. Include both checkout paths, the relevant environment variables and any limits on changes. For example:
+The persistent instructions supply the retrieval and maintenance workflow. You should receive the implementation result and a concise account of relevant knowledge updates without having to follow up with “save this finding.” The agent should continue ordinary work when retrieval returns nothing and use the sources it discovers to improve future research where useful.
 
-> In `/absolute/path/to/project`, fix [concrete problem]. Success means [observable behavior and relevant checks]. The StratumKB knowledge checkout is `/absolute/path/to/project-knowledge`. Use `STRATUMKB_PROFILE=engineering` and set `STRATUMKB_SOURCE_ROOT` to the project path for retrieval commands.
->
-> Read the project's own instructions first. Check the knowledge index, retrieve relevant prior research, and fall back to targeted documentation/source search when no record matches. Inspect original evidence before relying on a claim. Implement the change and run appropriate validation. Preserve any reusable discovery with its evidence and limitations. Report the changed files, checks performed and remaining uncertainty.
-
-For repeated use, add a short instruction like this to your agent's project instructions, using the actual knowledge path. Keep the project's existing instructions and precedence rules intact:
-
-> For unfamiliar engineering tasks, use the StratumKB tools in [knowledge path] to retrieve relevant research and discover sources. Follow citations to originals. Use direct source access when the location is already known. Preserve reusable findings after validation. Do not load StratumKB's implementation plans unless changing StratumKB itself.
-
-You do not need to paste the whole knowledge corpus or architecture documentation into each conversation.
-
-## What a normal session looks like
-
-| Stage | What you ask the agent to do | Typical tool |
+| Stage | Agent responsibility | Typical tool |
 | --- | --- | --- |
-| Orient | Find previous research for the task | `goal 'task phrase'`, `history 'task phrase'` |
-| Discover | Find useful docs and symbols when research is missing | `search TERM --kind doc` or `--kind source` |
-| Inspect | Read evidence and relevant implementation | `show RECORD_ID`, `read PATH --line N` and direct source tools |
-| Work | Implement and test the requested behavior | The project's normal editor, build and test commands |
-| Preserve | Record a reusable result and its conditions | `context_author.py template`, `ref`, `check` |
-| Publish | Refresh the searchable knowledge after a coherent batch | `context_index.py build`, then `check` |
+| Orient | Retrieve relevant prior findings and unresolved research | `goal`, `history`, bounded `context` |
+| Discover | Find useful documents and implementation when research is missing | `search --kind doc`, `search --kind source` |
+| Inspect | Verify the original evidence and relevant code | `show`, `read`, direct source tools |
+| Work | Implement and validate the requested behavior | Project editor, build and tests |
+| Preserve | Update relevant knowledge with supported evidence and limitations | `context_author.py template`, `ref`, `check` |
+| Refresh | Publish a coherent batch and verify freshness | `context_index.py build`, then `check` |
 
-Use concrete terms for text search: multiple terms must all match. If a broad question returns nothing, try a shorter phrase, a symbol or terminology from the project's docs. Generic `goal` matches authored titles and aliases; it does not understand every possible objective or automatically search all source text.
+The agent chooses which operations are useful; this is not a requirement to run every command for every task. Generic `goal` matches authored titles and aliases. It does not automatically infer every objective or search all source text. Multiple lexical search terms must all match, so the agent should narrow unsuccessful queries rather than repeatedly submit the same broad question.
 
-When records exist, `context` creates a compact orientation packet:
+A `context` packet is an orientation aid with a UTF-8 byte budget, not a model-token budget. The agent should inspect omission notices and follow IDs or original locators when more evidence is needed.
 
-```sh
-python3 tools/context_index.py context 'retry policy' --budget 1800
-```
+## Try the workflow on the demo
 
-The budget is UTF-8 bytes, not model tokens. Read omission notices and follow record IDs or source locators for more detail. A packet can be useful at session startup, but it does not replace the implementation contract or complete source inspection.
+Before connecting a real project, give the agent this self-contained task from a StratumKB checkout:
 
-## Keep the discoveries that will help next time
+> Create a fresh synthetic demo with `tools/context_demo.py` at a new writable destination. Use its `knowledge` and `source` checkouts with the engineering profile. Investigate how retries are delayed, how many attempts are allowed by default, and what happens after the last failure. Inspect the policy and original implementation, and distinguish inspection from any behavior you execute.
+>
+> Leave the demo source code unchanged. You may write relevant research in its knowledge checkout. Preserve a scoped, reusable discovery using the supported record schema and generated source references; validate the record, rebuild/check the index, and demonstrate that a later query retrieves it. Report the answer, evidence, validation and record IDs. Complete this workflow without waiting for reminders between steps.
 
-After useful work, ask:
+The agent creates the workspace with `python3 tools/context_demo.py DEST`, where `DEST` must not exist. The initial demo contains policy documentation, queue source and a taxonomy, but no authored research. A “No curated match” response is expected at first. The agent should fall back to source/document search, inspect the originals, and preserve a useful connected finding before the final retrieval check.
 
-> Preserve the reusable discovery from this task in the knowledge checkout. First check for related records. Use the supported templates and source-reference utility. Record what was observed, what was tested, the conditions and any limitations. Keep untested interpretations hypothetical. Validate the selected records before rebuilding and checking the full index.
-
-Good candidates include a non-obvious implementation mechanism, a controlled experiment, an unsuccessful approach with an explanation, or a specific unresolved question. A list of facts readily extracted from source usually needs no authored record.
-
-Before the first record, create `context/knowledge/taxonomy.json` using the [demo taxonomy](../fixtures/demo/knowledge/context/knowledge/taxonomy.json) as a shape reference, with your own domain and mechanism labels. For record fields and valid examples, use [knowledge authoring](knowledge.md#authoring-workflow). An agent can obtain a draft and a source citation with:
+Useful command forms for that walkthrough are shown below as a reference for the agent. It chooses the query and record fields based on the evidence:
 
 ```sh
+python3 tools/context_index.py search backoff --kind doc
+python3 tools/context_index.py search retry_delay --kind source
+python3 tools/context_index.py read source/src/queue.py --line 1 --lines 60
 python3 tools/context_author.py template evidence evidence:retry-policy
 python3 tools/context_author.py ref source/src/retry.py 'def retry_delay'
 ```
 
-These commands print JSON; they do not save a record. Templates contain empty fields that must be filled. In your project, use its actual path and a unique literal anchor. The reference utility computes the source hash; have the agent use that output rather than inventing a citation.
-
-Once records are written, check them before publication:
+`template` and `ref` print JSON; the agent must fill and save the record. Templates contain empty fields and are not valid records until completed. Once it has saved `context/knowledge/retry-policy.json`, it can validate and publish:
 
 ```sh
 python3 tools/context_author.py check context/knowledge/retry-policy.json
 python3 tools/context_index.py build
 python3 tools/context_index.py check
+python3 tools/context_index.py show evidence:retry-policy
+python3 tools/context_index.py context 'retry policy' --budget 1800
 ```
 
-The example filename assumes the agent saved that record. Keep authored records, documentation and relevant evidence in version control. Generated indexes can be rebuilt. Finish by asking the agent for the record IDs and the next concrete investigation, so a later session has an efficient starting point.
+A useful answer identifies the capped exponential delay, the default three attempts and the final exception. A useful record scopes its claims to the actual evidence; reading code alone does not justify a runtime validation claim.
 
-## Handle changes and missing results
+## Automatic maintenance and honest limits
 
-| Situation | Next step |
+Relevant knowledge should grow through completed investigations, not through a requirement to create a record on every turn. Preserve non-obvious mechanisms, experiment conditions, meaningful negative results and specific next checks. Keep authored records, documentation and relevant evidence in version control under the project's Git conventions; generated indexes can be rebuilt.
+
+When a source changes, the agent should review whether existing claims still hold before updating pins. Historical evidence may need to remain historical. When records overlap, prefer updating or linking existing research, with explicit supersession when appropriate. Stabilize sources, validate selected records, and publish once per coherent batch instead of rebuilding after every edit.
+
+| Situation | Expected autonomous response |
 | --- | --- |
-| `check` reports stale inputs | Review what changed, rebuild and check again. After source edits, old indexed excerpts may no longer be usable. |
-| No curated answer | Use lexical search and original sources. Missing authored research does not mean the project lacks the capability. |
-| No text matches | Try fewer terms, confirm the file is selected in `index_paths`, or use direct source search. |
-| A source path fails | Check the source environment variable, checkout availability and logical path. External roots must be separate from the knowledge checkout. |
-| A citation's hash changed | Review whether the old claim still holds before creating a new pin. Preserve meaningful historical results. |
-| Context omits entries | Inspect a returned ID with `show`, narrow the query, or increase the packet budget. |
+| Missing or stale index | Inspect configuration/changed inputs, build and check before indexed reuse |
+| No curated match | Search selected documentation/source or use direct source access |
+| No text match | Try fewer terms and inspect coverage; adjust selected paths when justified by the task |
+| Missing source or permission | Complete independent work and report the specific missing resource or required permission |
+| Changed citation | Review the claim before repinning; preserve meaningful historical evidence |
+| No worthwhile new knowledge | Finish the task without creating filler records |
+| Record validation failure | Correct schema/evidence problems; do not weaken validation to publish |
 
-Run builds one at a time. Reading a static declaration or passing a freshness check does not prove runtime behavior. Ask the agent to run the project's appropriate tests when the task requires that proof.
-
-For the existing Unreal/UE4SS workflow, use the [STALKER 2 setup](../examples/stalker2.md). To compare agent runs fairly, use the [evaluation guide](evaluation.md). For command options beyond this walkthrough, use the [retrieval reference](retrieval.md).
+The agent should report a failed knowledge update or freshness check explicitly, even when the engineering task succeeds. Automatic maintenance does not make evidence complete or establish runtime behavior. For field rules and examples, consult [knowledge authoring](knowledge.md#authoring-workflow); for command behavior, consult [retrieval](retrieval.md). Use the [STALKER 2 setup](../examples/stalker2.md) for the optional Unreal/UE4SS profile, and the [evaluation guide](evaluation.md) for comparing agent runs.

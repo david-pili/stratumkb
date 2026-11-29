@@ -41,6 +41,156 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 
 The CI tests use synthetic fixtures.
 
+## Architecture
+
+StratumKB combines deterministic information processing, structured knowledge representation and evidence-grounded retrieval to provide a persistent research environment for engineering agents.
+
+Rather than relying on a model to repeatedly inspect source material, StratumKB extracts, organizes and indexes engineering resources so that agents can retrieve relevant information on demand.
+
+```mermaid
+flowchart TD
+    A[Engineering Environment]
+
+    A --> B[Artifact Generation and Collection]
+    B --> C[Authoritative Source Corpus]
+
+    C --> D[Extraction and Normalization]
+    C --> E[Authored Research]
+
+    D --> F[Structured Metadata]
+    E --> G[Knowledge Catalog]
+
+    F --> H[Retrieval Engine]
+    G --> H
+    C --> H
+
+    H --> I[Agent Interface]
+    I --> J[Research and Implementation]
+    J --> K[Validation and Experimentation]
+    K --> E
+```
+
+### Architectural Layers
+
+| Layer | Responsibility |
+| --- | --- |
+| Artifact generation | Discover, generate and collect engineering resources through domain-specific tooling. |
+| Source corpus | Preserve original artifacts, documentation, source code and provenance. |
+| Extraction | Deterministically transform engineering artifacts into searchable structured metadata. |
+| Knowledge | Represent capabilities, observations, hypotheses, experiments and findings. |
+| Retrieval | Provide objective-oriented discovery, structured queries, lexical search and exact lookup. |
+| Agent interface | Deliver bounded, task-specific context through a unified CLI. |
+| Evaluation | Measure retrieval quality, engineering correctness and agent resource efficiency. |
+
+### Generated Metadata and Authored Knowledge
+
+StratumKB separates mechanically extractable information from interpreted engineering knowledge.
+
+**Generated metadata** describes what exists within an engineering environment: symbols, interfaces, types, properties, configuration parameters, dependencies and artifact observations.
+
+**Authored knowledge** describes what has been learned: implementation mechanisms, experimental findings, validated capabilities, unsuccessful approaches and unresolved questions.
+
+Generated metadata is reproducible from authoritative sources. Authored knowledge accumulates through engineering investigations and remains explicitly linked to supporting evidence.
+
+This separation allows large engineering datasets to remain searchable without requiring individual knowledge records for every extracted entity.
+
+### Hybrid Retrieval
+
+StratumKB combines complementary retrieval strategies:
+
+- Exact identifier and structured metadata lookup.
+- SQLite FTS5 full-text search and BM25 ranking.
+- Domain and implementation-mechanism classification.
+- Objective-oriented discovery.
+- Hierarchical subsystem exploration.
+- Source and evidence navigation.
+- Bounded context generation.
+
+Retrieval is deterministic and does not require embeddings, external inference services or a particular language model.
+
+### Progressive Disclosure
+
+Agents retrieve information incrementally rather than loading entire documents, datasets or project histories into context.
+
+```mermaid
+flowchart LR
+    A[Objective] --> B[Discovery]
+    B --> C[Candidate Interfaces]
+    C --> D[Focused Context]
+    D --> E[Original Evidence]
+    E --> F[Implementation]
+```
+
+Each stage exposes sufficient information to guide the next decision. Agents can expand individual results, inspect supporting evidence or access original sources when additional detail is required.
+
+Context consumption is treated as a measurable engineering constraint rather than solely a responsibility of the language model.
+
+### Evidence and Provenance
+
+StratumKB maintains explicit distinctions between:
+
+- Static definitions and observed runtime behavior.
+- Source identity and source freshness.
+- Hypotheses and experimentally validated findings.
+- Historical observations and current compatibility.
+- Missing evidence and established negative results.
+
+Original artifacts remain authoritative. Derived representations preserve source attribution, while knowledge records retain the conditions and limitations of their supporting evidence.
+
+Content hashing, provenance manifests and deterministic index generation support reproducibility and integrity.
+
+### Cumulative Research
+
+Engineering investigations contribute reusable knowledge back into the system.
+
+```mermaid
+flowchart LR
+    A[Discover] --> B[Investigate]
+    B --> C[Implement]
+    C --> D[Validate]
+    D --> E[Preserve Knowledge]
+    E --> A
+```
+
+Successful implementations, unsuccessful approaches and experimental observations become discoverable resources for subsequent agents.
+
+Knowledge accumulates independently of individual model sessions without requiring corresponding growth in mandatory agent context.
+
+### Domain Extensibility
+
+The architecture is intended to separate reusable knowledge infrastructure from domain-specific engineering resources and discovery mechanisms.
+
+Domain adapters may provide:
+
+- Artifact generation and collection recipes.
+- Format-specific metadata extraction.
+- Domain terminology and classification.
+- Structured relationship discovery.
+- Implementation and investigation procedures.
+- Domain-specific validation and evaluation.
+
+Unreal Engine and UE4SS serve as the initial proving ground, using reflection metadata, runtime object dumps, generated SDKs, console variable inventories and existing mod implementations.
+
+The underlying techniques are applicable to other engineering domains, including systems software, infrastructure, compilers and application development.
+
+### Implementation
+
+StratumKB uses Python and SQLite to provide a local, inspectable and reproducible research environment.
+
+The current implementation includes deterministic indexing, structured knowledge records, Unreal Engine metadata extraction, subsystem discovery, knowledge-authoring utilities and reproducible evaluation infrastructure.
+
+Generalized domain adapters, artifact generation and broader engineering workspace support remain active development areas.
+
+The system remains independent of any particular AI model, provider or agent framework.
+
+### Design Philosophy
+
+StratumKB assigns deterministic work to conventional software and reserves model reasoning for problems that require interpretation, judgment and discovery.
+
+The objective is not to maximize the amount of information available to an agent, but to maximize the usefulness of the information it receives.
+
+**Make knowledge cumulative, not context.**
+
 ## Documentation and development
 
 For implementation work, start with the compact [handoff](planning/handoff.md), then read the relevant [milestone](planning/implementation.md).

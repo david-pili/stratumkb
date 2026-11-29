@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+/.venv/
+/demo/
+/local-data/
+/reference/
+/context/
+/research/
+/releases/
+/archives/
+*.sqlite3
+*.log
+*.tar
+*.tar.gz
+*.zip

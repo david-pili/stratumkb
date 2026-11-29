@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "domains": [{"id": "rendering", "label": "Rendering"}],
+  "mechanisms": [{"id": "cvar", "label": "Console variable"}]
+}

@@ -1,0 +1,2 @@
+# Synthetic example. The columns are name, provenance marker, value, and help.
+r.Demo.Visibility	D	1	Synthetic visibility switch used in the fixture. Values are 0 and 1.

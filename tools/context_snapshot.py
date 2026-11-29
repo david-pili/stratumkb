@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Freeze and prepare independent workspaces for manual knowledge-tool trials."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import shutil
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+
+KNOWLEDGE = 'stalker2-knowledge'
+MODS = 'stalker2-mods'
+MANIFEST = 'manifest.json'
+GENERATED = {'context/' + name for name in (
+    'reference.sqlite3', 'sources.json', 'docs-index.tsv', 'source-map.tsv',
+    'cvar-prefixes.tsv',
+)}
+
+
+def run(args, *, cwd=None, env=None, **kwargs):
+    return subprocess.run(args, cwd=cwd, env=env, check=True, **kwargs)
+
+
+def relative(value):
+    path = PurePosixPath(value)
+    if (not path.parts or path.is_absolute() or path.as_posix() != value
+            or any(part in {'.git', '.repo.git', '.codex', '.aws', '..'} for part in path.parts)):
+        raise ValueError(f'Invalid workspace path: {value}')
+    return path
+
+
+def file_entry(path):
+    mode = path.lstat().st_mode
+    if not stat.S_ISREG(mode):
+        raise ValueError(f'Expected a regular file: {path}')
+    with path.open('rb') as stream:
+        sha = hashlib.file_digest(stream, 'sha256').hexdigest()
+    return {'sha256': sha, 'mode': stat.S_IMODE(mode)}
+
+
+def inventory(workspace):
+    if workspace.is_symlink() or not workspace.is_dir():
+        raise ValueError(f'Expected a workspace directory: {workspace}')
+    for name in (KNOWLEDGE, MODS):
+        if not (workspace / name).is_dir():
+            raise ValueError(f'Missing checkout: {name}')
+    entries = {}
+    for path in sorted(workspace.rglob('*')):
+        name = path.relative_to(workspace).as_posix()
+        relative(name)
+        if path.is_symlink() or not path.is_dir():
+            entries[name] = file_entry(path)
+    return entries
+
+
+def digest(payload):
+    encoded = json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def write_manifest(stage, fields):
+    payload = {'schema': 1, **fields, 'files': inventory(stage / 'workspace')}
+    manifest = {**payload, 'id': digest(payload)}
+    (stage / MANIFEST).write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+    return manifest['id']
+
+
+def verify(directory):
+    manifest = json.loads((directory / MANIFEST).read_text(encoding='utf-8'))
+    payload = {key: value for key, value in manifest.items() if key != 'id'}
+    if manifest.get('schema') != 1 or digest(payload) != manifest.get('id'):
+        raise ValueError('Manifest digest or schema mismatch')
+    if changed := differences(manifest['files'], inventory(directory / 'workspace')):
+        raise ValueError('Workspace differs from manifest: ' + ', '.join(sorted(changed)[:20]))
+    return manifest
+
+
+def differences(before, after):
+    return {path for path in before.keys() | after.keys() if before.get(path) != after.get(path)}
+
+
+def export(repo, revision, target):
+    commit = run(['git', 'rev-parse', '--verify', '--end-of-options', revision + '^{commit}'],
+                 cwd=repo, stdout=subprocess.PIPE, text=True).stdout.strip()
+    target.mkdir()
+    with tempfile.TemporaryFile(dir=target.parent) as stream:
+        run(['git', 'archive', commit], cwd=repo, stdout=stream)
+        stream.seek(0)
+        with tarfile.open(fileobj=stream) as archive:
+            for member in archive.getmembers():
+                relative(member.name)
+                if not (member.isfile() or member.isdir()):
+                    raise ValueError(f'Unsupported Git archive entry: {member.name}')
+            archive.extractall(target, filter='data')
+    return commit
+
+
+def copy_ignored(repo, target, value):
+    path = relative(value)
+    source = repo / path
+    destination = target / path
+    if (value in GENERATED or value.startswith(('context/metadata-', 'context/.metadata-'))
+            or not source.resolve().is_relative_to(repo) or source.is_symlink()
+            or not source.is_file() or destination.exists()
+            or subprocess.run(['git', 'check-ignore', '-q', '--', value], cwd=repo).returncode != 0):
+        raise ValueError(f'Expected an ignored original file outside generated indexes: {value}')
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    before = file_entry(source)
+    shutil.copy2(source, destination)
+    if file_entry(destination) != before or file_entry(source) != before:
+        raise ValueError(f'Input changed during freeze: {value}')
+
+
+def freeze(stage, args):
+    workspace = stage / 'workspace'
+    workspace.mkdir()
+    repos = {KNOWLEDGE: args.knowledge.resolve(), MODS: args.mods.resolve()}
+    revisions = {KNOWLEDGE: args.knowledge_ref, MODS: args.mods_ref}
+    extras = {KNOWLEDGE: sorted(set(args.include_knowledge)), MODS: sorted(set(args.include_mods))}
+    commits = {}
+    for name, repo in repos.items():
+        target = workspace / name
+        commits[name] = export(repo, revisions[name], target)
+        for value in extras[name]:
+            copy_ignored(repo, target, value)
+    return write_manifest(stage, {'kind': 'snapshot', 'commits': commits, 'ignored_inputs': extras})
+
+
+def prepare(stage, args):
+    source = args.snapshot.resolve()
+    snapshot = verify(source)
+    if snapshot['kind'] != 'snapshot':
+        raise ValueError('Prepare requires a frozen snapshot')
+    if bool(args.patch) != bool(args.allow_change):
+        raise ValueError('Supply both --patch and explicit --allow-change paths for a candidate')
+    workspace = stage / 'workspace'
+    shutil.copytree(source / 'workspace', workspace)
+    knowledge = workspace / KNOWLEDGE
+    patch_hash = None
+    changes = []
+    if args.patch:
+        permitted = {f'{KNOWLEDGE}/{relative(path)}' for path in args.allow_change}
+        patch = args.patch.resolve().read_bytes()
+        patch_hash = hashlib.sha256(patch).hexdigest()
+        env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(workspace))
+        run(['git', 'apply', '--check', '-'], cwd=knowledge, env=env, input=patch)
+        run(['git', 'apply', '-'], cwd=knowledge, env=env, input=patch)
+        changes = sorted(differences(snapshot['files'], inventory(workspace)))
+        if set(changes) != permitted or any(path in GENERATED for path in args.allow_change):
+            raise ValueError(f'Candidate changes must exactly match --allow-change: {changes}')
+    if any((knowledge / path).exists() for path in GENERATED):
+        raise ValueError('Generated text indexes must be built in the trial')
+    env = dict(os.environ, STALKER2_MODS_ROOT=str(workspace / MODS), PYTHONDONTWRITEBYTECODE='1')
+    for action in ('build', 'check'):
+        run([sys.executable, 'tools/context_index.py', action], cwd=knowledge, env=env)
+    files = inventory(workspace)
+    expected = set(changes) | {f'{KNOWLEDGE}/{path}' for path in GENERATED}
+    if differences(snapshot['files'], files) != expected:
+        raise ValueError('Index generation changed unexpected files')
+    return write_manifest(stage, {'kind': 'trial', 'snapshot': snapshot['id'],
+                                  'patch_sha256': patch_hash, 'feature_changes': changes})
+
+
+def publish(args, operation):
+    destination = args.destination.resolve()
+    inputs = ((args.knowledge, args.mods) if operation is freeze else (args.snapshot,))
+    if any(destination.is_relative_to(path.resolve()) for path in inputs):
+        raise ValueError('Place the destination outside the input trees')
+    if destination.exists():
+        raise ValueError(f'Destination already exists: {destination}')
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.context-snapshot-', dir=destination.parent) as tmp:
+        stage = Path(tmp) / 'stage'
+        stage.mkdir()
+        identity = operation(stage, args)
+        if destination.exists():
+            raise ValueError(f'Destination already exists: {destination}')
+        stage.rename(destination)
+    print(f'{identity} {destination}')
+
+
+def main():
+    root = Path(__file__).resolve().parents[1]
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='command', required=True)
+    command = commands.add_parser('freeze')
+    command.add_argument('destination', type=Path)
+    command.add_argument('--knowledge', type=Path, default=root)
+    command.add_argument('--mods', type=Path, default=root.parent / MODS)
+    command.add_argument('--knowledge-ref', default='HEAD')
+    command.add_argument('--mods-ref', default='HEAD')
+    command.add_argument('--include-knowledge', action='append', default=[])
+    command.add_argument('--include-mods', action='append', default=[])
+    command = commands.add_parser('prepare')
+    command.add_argument('snapshot', type=Path)
+    command.add_argument('destination', type=Path)
+    command.add_argument('--patch', type=Path)
+    command.add_argument('--allow-change', action='append', default=[])
+    command = commands.add_parser('verify')
+    command.add_argument('directory', type=Path)
+    args = parser.parse_args()
+    try:
+        if args.command == 'verify':
+            manifest = verify(args.directory)
+            print(f"Verified {manifest['kind']} {manifest['id']}")
+        else:
+            publish(args, freeze if args.command == 'freeze' else prepare)
+    except (OSError, ValueError, subprocess.CalledProcessError, tarfile.TarError) as error:
+        parser.exit(1, f'{error}\n')
+
+
+if __name__ == '__main__':
+    main()

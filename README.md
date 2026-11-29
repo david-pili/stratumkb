@@ -25,6 +25,7 @@ Keep a knowledge checkout with the StratumKB tools, project docs, and authored r
 
 - Start from the [demo taxonomy](fixtures/demo/knowledge/context/knowledge/taxonomy.json) and place your own at `context/knowledge/taxonomy.json`. Add evidence records alongside it. `context_author.py template` drafts a record, `ref` pins a source anchor, and `check` validates the result without publishing the index.
 - Set `index_paths` in `context/workspace.json` to the directories or files you want searchable. For example, `{"index_paths": ["docs", "source/src", "source/README.md"]}` selects local docs and two paths in the source checkout. Without a config, the index searches the knowledge checkout's `docs/` if present. A knowledge-only workspace needs no source checkout.
+- A documentation-only workspace needs no taxonomy or authored records. Add a taxonomy when you begin authoring structured knowledge records.
 - Run `context_index.py build` and `context_index.py check` after changing the input files. Use `goal` to find authored records, `context` for a bounded packet, `search` for text and symbols, and `read` to inspect the cited lines. Run `--help` for the full command list.
 
 For a domain-specific example, see the [optional STALKER 2 modding profile](examples/stalker2.md).
@@ -44,27 +45,32 @@ StratumKB aims to reduce the cost of acquiring, retrieving and applying engineer
 
 ## Core Infrastructure
 
+- [x] Establish deterministic, local-first indexing and retrieval.
+- [x] Establish structured knowledge schemas and a unified retrieval CLI.
+- [x] Provide reproducible demonstration workspace initialization.
 - [ ] Separate domain-independent infrastructure from domain-specific adapters.
-- [ ] Establish stable configuration, schema and extension interfaces.
-- [ ] Provide a unified CLI and reproducible workspace initialization.
+- [ ] Establish configurable workspace, source and adapter interfaces.
 - [ ] Support incremental indexing, maintenance and knowledge portability.
 
 ## Engineering Artifact Generation
 
+- [x] Establish artifact consolidation, validation and provenance preservation.
 - [ ] Develop a framework for discovering, generating and collecting research artifacts from engineering projects.
 - [ ] Define extensible generation recipes with prerequisites, inputs, outputs and validation.
 - [ ] Support automated, manual and runtime-dependent artifact generation.
-- [ ] Preserve provenance, build identity, artifact variants and reproducibility.
-- [ ] Use UE4SS reflection dumps, object dumps, SDKs and runtime captures as the initial implementation.
+- [ ] Extend artifact lifecycle management across builds and capture sessions.
+- [ ] Use UE4SS dumps and generated SDKs as the initial artifact generation implementation.
 - [ ] Extend to compiler metadata, symbol tables, dependency graphs, API definitions and other engineering resources.
 
 ## Knowledge and Discovery
 
-- [ ] Expand structured metadata extraction and relationship discovery.
-- [ ] Improve objective-oriented and hierarchical subsystem exploration.
-- [ ] Connect engineering interfaces, source code, documentation and accumulated research.
-- [ ] Support reusable implementation patterns and investigation procedures.
-- [ ] Simplify knowledge authoring, validation and maintenance.
+- [x] Establish structured metadata extraction and exact source resolution.
+- [x] Implement objective-oriented and hierarchical subsystem discovery.
+- [x] Connect engineering interfaces, source code and accumulated research.
+- [x] Provide knowledge record authoring, source-reference construction and validation.
+- [ ] Expand metadata relationships and implementation cross-referencing.
+- [ ] Improve discovery across unfamiliar subsystems and implementation mechanisms.
+- [ ] Expand reusable implementation patterns and investigation procedures.
 
 ## Behavioral Research
 
@@ -75,29 +81,34 @@ StratumKB aims to reduce the cost of acquiring, retrieving and applying engineer
 
 ## Agent Efficiency
 
-- [ ] Improve progressive disclosure and task-specific context generation.
-- [ ] Reduce redundant tool calls, source inspection and repeated investigation.
-- [ ] Establish efficient, persistent research and implementation workflows.
-- [ ] Maintain independence from specific models, providers and agent frameworks.
+- [x] Implement progressive disclosure and bounded task-specific context generation.
+- [x] Establish persistent, evidence-grounded research records.
+- [x] Maintain independence from specific models, providers and agent frameworks.
+- [ ] Further reduce redundant tool calls, source inspection and repeated investigation.
+- [ ] Generalize efficient research and implementation workflows across engineering domains.
 
 ## Evaluation
 
-- [ ] Establish reproducible engineering and retrieval benchmarks.
-- [ ] Measure agent context consumption, tool usage and execution efficiency.
-- [ ] Evaluate end-to-end implementation quality and correctness.
+- [x] Establish reproducible retrieval evaluation and regression testing foundations.
+- [x] Support isolated evaluation workspaces with pinned source and knowledge snapshots.
+- [ ] Integrate agent context, tool usage and execution telemetry.
+- [ ] Evaluate end-to-end implementation efficiency and correctness.
 - [ ] Use observed research deficiencies to drive further development.
 
 ## Domain Expansion
 
-- [ ] Mature the Unreal Engine and UE4SS domain implementation.
+- [x] Establish Unreal Engine and UE4SS as the initial proving ground.
+- [ ] Extract and mature the Unreal Engine domain adapter.
 - [ ] Document domain adapter development and artifact generation workflows.
 - [ ] Validate the architecture against additional engineering domains.
 
 ## Distribution
 
-- [ ] Establish package, testing and release infrastructure.
-- [ ] Provide developer documentation and example projects.
-- [ ] Separate distributable infrastructure from proprietary research artifacts.
+- [x] Establish automated regression tests and continuous integration configuration.
+- [x] Provide an open-source license and synthetic demonstration fixtures.
+- [x] Separate distributable infrastructure from proprietary research artifacts.
+- [ ] Establish installable package and release infrastructure.
+- [ ] Complete developer documentation and generic example projects.
 
 ## Guiding Principles
 

@@ -6,7 +6,7 @@ import os
 import re
 from pathlib import Path
 
-from context_paths import workspace_path
+from context_paths import legacy_profile, workspace_path
 
 DIRECTORY = Path("context/knowledge")
 TAXONOMY = (DIRECTORY / "taxonomy.json").as_posix()
@@ -218,6 +218,9 @@ def build_catalog(root, db, indexed_sources, *, record_paths=None):
         index_source(ref["path"], sha, size, "citation")
         ref.update(build_sha256=sha, line=line)
 
+    paths = list(record_paths if record_paths is not None else inputs(root))
+    if not paths and not legacy_profile():
+        return sources
     taxonomy, sha, size = load_json(root, TAXONOMY)
     fields(taxonomy, ("schema_version", "domains", "mechanisms"))
     index_source(TAXONOMY, sha, size, "catalog")
@@ -235,7 +238,7 @@ def build_catalog(root, db, indexed_sources, *, record_paths=None):
         facets[key] = {item["id"] for item in taxonomy[key]}
         require(len(facets[key]) == len(taxonomy[key]), f"duplicate {key} ID")
 
-    for path in (record_paths if record_paths is not None else inputs(root)):
+    for path in paths:
         rel = path.relative_to(root).as_posix()
         if rel == TAXONOMY:
             continue
@@ -370,119 +373,6 @@ def objective_terms(target):
             for size in (1, 2, 3) for start in range(len(tokens) - size + 1)}
 
 
-def objective_concepts(terms):
-    # Require combinations of independent concepts before routing a paraphrase.
-    # A shared noun or the verb "reduce" is insufficient.
-    def has(*aliases):
-        return not terms.isdisjoint(aliases)
-
-    foliage = has("foliage", "vegetation", "plant", "plants", "bush", "bushes", "shrub",
-                  "shrubs", "leaf", "leaves", "grass", "undergrowth", "trees", "bracken")
-    audio = has("audio", "sound", "sounds", "audible", "acoustic", "volume", "noise", "noisy",
-                "rustle", "rustling", "crackle", "crackling", "quiet", "quieter", "wwise", "rtpc")
-    distance = has("draw distance", "cull distance", "render distance", "view distance") or (
-        has("draw", "draws", "drawing", "render", "renders", "appear", "appears", "pop in")
-        and has("farther", "further", "closer"))
-    density = has("density", "thin out", "sparse", "sparser", "fewer", "less dense", "less vegetation")
-    visual = distance or has("rendered", "rendering", "visible", "visual", "on screen",
-                             "shadows", "shadow", "drawn", "density")
-
-    adjust = has("adjust", "change", "tune", "reduce", "increase", "lower", "turn down", "turn up", "control")
-    if foliage and (audio and visual or adjust and not (audio or visual)):
-        return [], None, "No curated match. Foliage intent is ambiguous. Specify sound or rendering."
-
-    cvars = has("cvar", "cvars", "console variable", "console variables")
-    console_controls = has("console") and has("knob", "knobs", "setting", "settings", "variable", "variables")
-    enumerate_intent = has("enumerate", "list", "inventory", "catalog", "dump", "which", "show", "collect",
-                           "see all", "what are")
-    runtime = has("live", "runtime", "run time", "registered", "in game", "running", "currently")
-    enclosed = has("room", "rooms", "indoor", "indoors", "inside", "interior", "cave", "caves",
-                   "tunnel", "tunnels", "hallway", "hallways", "corridor", "corridors", "bunker")
-    echo = has("echo", "echoes", "echoey", "echoing", "reverb", "reverberation", "reverberant")
-    speech = has("voices", "voice", "speech", "dialogue")
-    class_lookup = (
-        has("class", "uclass") and has("loaded", "in memory", "resident")
-        and has("path", "full name", "qualified name", "object name", "object address")
-        and not has("unloaded", "not loaded", "not already", "isn t loaded", "unload", "reload",
-                    "load an asset", "load a class", "load from disk")
-    )
-    fog = has("fog", "mist") and has("volumetric", "3d", "voxel", "voxels", "froxel", "froxels")
-    routes = [
-        (foliage and audio, "capability:environmental-foliage-volume", "vegetation and sound"),
-        (enumerate_intent and (cvars or console_controls and runtime),
-         "capability:cvar-enumeration", "listing console variables or live console settings"),
-        (enclosed and (echo or (audio or speech) and
-                       has("bounce", "bounces", "bouncing", "linger", "lingering", "reflections", "reflected")),
-         "question:indoor-reverberation", "enclosed space and acoustic reflections"),
-        (has("muffle", "muffled", "muffling", "muted", "occluded") and (audio or speech)
-         and has("door", "doors", "wall", "walls", "barrier", "obstacle"),
-         "question:acoustic-occlusion", "sound attenuation through a barrier"),
-        (class_lookup, "capability:loaded-class-by-path", "resident class and object address"),
-        (has("shader", "shaders", "pso") and has("compilation", "compile", "compiled", "compiling", "pipeline")
-         and has("stutter", "stutters", "stuttering", "hitch", "hitches", "hitching", "spikes"),
-         "capability:shader-pipeline-cache", "shader compilation and frame hitches"),
-        (fog and has("quality", "grid", "depth", "resolution", "slices", "detail"),
-         "capability:volumetric-fog-quality", "volumetric fog and grid quality"),
-    ]
-    matches = [(3, key, f"concepts ({reason})", "") for applies, key, reason in routes if applies]
-
-    references = []
-    if foliage and visual:
-        subject = "grass" if has("grass") else "foliage"
-        if density:
-            references.append((f'"{subject} densityscale"', "vegetation density"))
-        if distance:
-            references.append((f'"{subject} culldistancescale"', "vegetation draw distance"))
-    if has("streaming", "streamed", "stream") and has("texture", "textures") and has("memory", "vram", "pool"):
-        references.append(("streaming AND poolsize", "texture streaming memory"))
-    if has("contact shadow", "contact shadows"):
-        references.append(("contactshadows", "contact shadows"))
-    if has("frame generation", "frame interpolation", "dlssg", "dlss fg"):
-        references.append(("(dlssg OR fi OR framegeneration) AND (enable OR enabled)", "frame generation"))
-    if len(matches) + len(references) > 1:
-        return matches, None, "No curated match. Multiple objectives detected. Specify one subsystem or setting."
-    return matches, references[0] if references else None, None
-
-
-def candidate_references(root, db, check, selector):
-    """Probe scoped CVar titles in the existing FTS generation."""
-    try:
-        result = read_text(root / "context/sources.json", check.remaining)
-    except OSError:
-        result = None
-    if result is not None:
-        check.remaining -= len(result[0])
-    marker = db.execute("SELECT manifest_sha256 FROM snapshot").fetchone()
-    if not result or not result[1] or marker != (digest(result[0]),):
-        return [["Reference snapshot could not be verified. " + REBUILD]]
-    sources = {entry["path"]: entry["sha256"] for entry in json.loads(result[0])["inputs"]}
-    title_query, reason = selector
-    hits = db.execute(
-        "SELECT title, path, line, substr(body, 1, 161) FROM search "
-        "WHERE search MATCH ? AND kind = 'cvar' ORDER BY bm25(search), title, path, CAST(line AS INTEGER) LIMIT 2",
-        (f"title : ({title_query})",),
-    ).fetchall()
-    if not hits:
-        return [["No indexed candidate reference for the detected objective."]]
-
-    notices, references = {}, []
-    for title, path, line, help_text in hits:
-        state = check.status(path, sources.get(path))
-        if state != "verified":
-            notices[path] = [f"Reference source {state} [{path}]. {REBUILD}"]
-            continue
-        help_text = " ".join(help_text.split())
-        if len(help_text) > 160:
-            help_text = help_text[:160].rstrip() + "…"
-        references.append([
-            f"Candidate reference [cvar] {title} ({reason}).",
-            f"{path}:{line}",
-            "Historical cache. Live value, access flags and target-build behavior are unverified.",
-            *([f"Cached help: {help_text}"] if help_text else []),
-        ])
-    return [*notices.values(), *references]
-
-
 def match(query, record):
     if query.strip().casefold() == record["id"]:
         return 0, "exact ID"
@@ -569,6 +459,8 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
         raise ValueError("Build the context index to enable catalog retrieval.")
     rows = {key: (path, sha, json.loads(body))
             for key, path, sha, body in db.execute("SELECT * FROM knowledge ORDER BY id")}
+    if not rows:
+        return 'No curated knowledge records. Use search for indexed documentation and source.'
     check = SourceCheck(root)
     excluded = set()
     exclusion = (re.compile(r"(?<![\w-])(?:" + "|".join(map(re.escape, sorted(set(exclude)))) + r")(?![\w-])",
@@ -876,7 +768,8 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
     matches = candidates(target, rows)
     no_match = "No curated match. Try a specific task phrase, or use search for a known symbol."
     exact = matches and matches[0][0] == 0
-    if command != "history" and not exact:
+    if legacy_profile() and command != "history" and not exact:
+        from context_stalker2 import objective_concepts, candidate_references
         concepts, selector, ambiguity = objective_concepts(objective_terms(target))
         if ambiguity:
             return packet([[ambiguity]]) if command == "context" else capped_output([ambiguity])

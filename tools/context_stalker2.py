@@ -1,0 +1,177 @@
+"""Optional STALKER 2 adapter: corpus layout, selected Lua, and CLI extensions.
+
+The engineering workflow does not discover these inputs or register these commands.
+Domain algorithms live in context_metadata, context_subsystem and
+context_research_routes; this module supplies their shared workspace defaults.
+"""
+
+import json
+from pathlib import Path
+
+from context_paths import is_mod_path, mod_root, workspace_path
+import context_knowledge as knowledge
+from context_knowledge import read_text, digest, REBUILD
+
+CVAR_CACHE = 'reference/cvars/cvar-cache.tsv'
+CORPUS = 'reference/game-metadata/stalker2'
+CAPTURES = ('clean-menu', 'clean-ingame', 'modded-ingame')
+SOURCE_FILES = tuple('projects/FSRControlPanel/source/FSRControlPanel/Scripts/' + name + '.lua'
+                     for name in ('main', 'panel', 'engine', 'fsr_properties', 'rex_properties'))
+
+
+def files(root):
+    mods = mod_root(root)
+    found = {}
+    for folder in ['reference/ue4ss/docs', 'projects/FSRControlPanel', 'profiles/graphics', 'benchmarks/reports', 'reference/ue4ss/distributions/dev-4.0.0', 'reference/ue4ss/dev-runtime.md', 'reference/ue4ss/agent-guide']:
+        owner = mods if is_mod_path(folder) else root
+        base = workspace_path(root, folder)
+        for p in ([base] if base.is_file() else base.rglob('*')):
+            relative = p.relative_to(owner)
+            if not p.is_file() or 'archives' in relative.parts or p.suffix.lower() not in knowledge.TEXT_SUFFIXES - {'.log', '.tsv'}:
+                continue
+            path = workspace_path(root, relative.as_posix())
+            if 'Docs' in relative.parts:
+                canonical = workspace_path(root, 'reference/ue4ss/docs/' +
+                                           Path(*relative.parts[relative.parts.index('Docs') + 1:]).as_posix())
+                if canonical.is_file() and canonical.read_bytes() == p.read_bytes():
+                    continue  # Index duplicates once; include future changed/new bundled docs.
+            found[relative.as_posix()] = path
+    found[CVAR_CACHE] = workspace_path(root, CVAR_CACHE)
+    return found
+
+
+
+def add_commands(sp):
+    from context_subsystem import ROLES
+
+    sp.add_parser('metadata-build'); sp.add_parser('metadata-check')
+    q=sp.add_parser('metadata-search'); q.add_argument('query', nargs='?', default='')
+    q.add_argument('--capture', choices=('clean-menu','clean-ingame','modded-ingame'))
+    q.add_argument('--lane', choices=('definition','instance'), default='definition')
+    q.add_argument('--kind')
+    q.add_argument('--class', dest='class_name')
+    for command in ('metadata-detail', 'metadata-resolve'):
+        q=sp.add_parser(command); q.add_argument('id')
+        q.add_argument('--capture', choices=('clean-menu','clean-ingame','modded-ingame'))
+        q.add_argument('--offset', type=int, default=0)
+    q=sp.add_parser('metadata-code'); q.add_argument('id')
+    q.add_argument('--capture', choices=('clean-menu','clean-ingame','modded-ingame'))
+    q=sp.add_parser('cvar'); q.add_argument('name')
+    q=sp.add_parser('subsystem'); q.add_argument('query'); q.add_argument('--group',default='')
+    q.add_argument('--role',choices=ROLES); q.add_argument('--limit',type=int,default=5)
+    q.add_argument('--offset',type=int,default=0)
+
+
+def objective_concepts(terms):
+    # Require combinations of independent concepts before routing a paraphrase.
+    # A shared noun or the verb "reduce" is insufficient.
+    def has(*aliases):
+        return not terms.isdisjoint(aliases)
+
+    foliage = has("foliage", "vegetation", "plant", "plants", "bush", "bushes", "shrub",
+                  "shrubs", "leaf", "leaves", "grass", "undergrowth", "trees", "bracken")
+    audio = has("audio", "sound", "sounds", "audible", "acoustic", "volume", "noise", "noisy",
+                "rustle", "rustling", "crackle", "crackling", "quiet", "quieter", "wwise", "rtpc")
+    distance = has("draw distance", "cull distance", "render distance", "view distance") or (
+        has("draw", "draws", "drawing", "render", "renders", "appear", "appears", "pop in")
+        and has("farther", "further", "closer"))
+    density = has("density", "thin out", "sparse", "sparser", "fewer", "less dense", "less vegetation")
+    visual = distance or has("rendered", "rendering", "visible", "visual", "on screen",
+                             "shadows", "shadow", "drawn", "density")
+
+    adjust = has("adjust", "change", "tune", "reduce", "increase", "lower", "turn down", "turn up", "control")
+    if foliage and (audio and visual or adjust and not (audio or visual)):
+        return [], None, "No curated match. Foliage intent is ambiguous. Specify sound or rendering."
+
+    cvars = has("cvar", "cvars", "console variable", "console variables")
+    console_controls = has("console") and has("knob", "knobs", "setting", "settings", "variable", "variables")
+    enumerate_intent = has("enumerate", "list", "inventory", "catalog", "dump", "which", "show", "collect",
+                           "see all", "what are")
+    runtime = has("live", "runtime", "run time", "registered", "in game", "running", "currently")
+    enclosed = has("room", "rooms", "indoor", "indoors", "inside", "interior", "cave", "caves",
+                   "tunnel", "tunnels", "hallway", "hallways", "corridor", "corridors", "bunker")
+    echo = has("echo", "echoes", "echoey", "echoing", "reverb", "reverberation", "reverberant")
+    speech = has("voices", "voice", "speech", "dialogue")
+    class_lookup = (
+        has("class", "uclass") and has("loaded", "in memory", "resident")
+        and has("path", "full name", "qualified name", "object name", "object address")
+        and not has("unloaded", "not loaded", "not already", "isn t loaded", "unload", "reload",
+                    "load an asset", "load a class", "load from disk")
+    )
+    fog = has("fog", "mist") and has("volumetric", "3d", "voxel", "voxels", "froxel", "froxels")
+    routes = [
+        (foliage and audio, "capability:environmental-foliage-volume", "vegetation and sound"),
+        (enumerate_intent and (cvars or console_controls and runtime),
+         "capability:cvar-enumeration", "listing console variables or live console settings"),
+        (enclosed and (echo or (audio or speech) and
+                       has("bounce", "bounces", "bouncing", "linger", "lingering", "reflections", "reflected")),
+         "question:indoor-reverberation", "enclosed space and acoustic reflections"),
+        (has("muffle", "muffled", "muffling", "muted", "occluded") and (audio or speech)
+         and has("door", "doors", "wall", "walls", "barrier", "obstacle"),
+         "question:acoustic-occlusion", "sound attenuation through a barrier"),
+        (class_lookup, "capability:loaded-class-by-path", "resident class and object address"),
+        (has("shader", "shaders", "pso") and has("compilation", "compile", "compiled", "compiling", "pipeline")
+         and has("stutter", "stutters", "stuttering", "hitch", "hitches", "hitching", "spikes"),
+         "capability:shader-pipeline-cache", "shader compilation and frame hitches"),
+        (fog and has("quality", "grid", "depth", "resolution", "slices", "detail"),
+         "capability:volumetric-fog-quality", "volumetric fog and grid quality"),
+    ]
+    matches = [(3, key, f"concepts ({reason})", "") for applies, key, reason in routes if applies]
+
+    references = []
+    if foliage and visual:
+        subject = "grass" if has("grass") else "foliage"
+        if density:
+            references.append((f'"{subject} densityscale"', "vegetation density"))
+        if distance:
+            references.append((f'"{subject} culldistancescale"', "vegetation draw distance"))
+    if has("streaming", "streamed", "stream") and has("texture", "textures") and has("memory", "vram", "pool"):
+        references.append(("streaming AND poolsize", "texture streaming memory"))
+    if has("contact shadow", "contact shadows"):
+        references.append(("contactshadows", "contact shadows"))
+    if has("frame generation", "frame interpolation", "dlssg", "dlss fg"):
+        references.append(("(dlssg OR fi OR framegeneration) AND (enable OR enabled)", "frame generation"))
+    if len(matches) + len(references) > 1:
+        return matches, None, "No curated match. Multiple objectives detected. Specify one subsystem or setting."
+    return matches, references[0] if references else None, None
+
+
+def candidate_references(root, db, check, selector):
+    """Probe scoped CVar titles in the existing FTS generation."""
+    try:
+        result = read_text(root / "context/sources.json", check.remaining)
+    except OSError:
+        result = None
+    if result is not None:
+        check.remaining -= len(result[0])
+    marker = db.execute("SELECT manifest_sha256 FROM snapshot").fetchone()
+    if not result or not result[1] or marker != (digest(result[0]),):
+        return [["Reference snapshot could not be verified. " + REBUILD]]
+    sources = {entry["path"]: entry["sha256"] for entry in json.loads(result[0])["inputs"]}
+    title_query, reason = selector
+    hits = db.execute(
+        "SELECT title, path, line, substr(body, 1, 161) FROM search "
+        "WHERE search MATCH ? AND kind = 'cvar' ORDER BY bm25(search), title, path, CAST(line AS INTEGER) LIMIT 2",
+        (f"title : ({title_query})",),
+    ).fetchall()
+    if not hits:
+        return [["No indexed candidate reference for the detected objective."]]
+
+    notices, references = {}, []
+    for title, path, line, help_text in hits:
+        state = check.status(path, sources.get(path))
+        if state != "verified":
+            notices[path] = [f"Reference source {state} [{path}]. {REBUILD}"]
+            continue
+        help_text = " ".join(help_text.split())
+        if len(help_text) > 160:
+            help_text = help_text[:160].rstrip() + "…"
+        references.append([
+            f"Candidate reference [cvar] {title} ({reason}).",
+            f"{path}:{line}",
+            "Historical cache. Live value, access flags and target-build behavior are unverified.",
+            *([f"Cached help: {help_text}"] if help_text else []),
+        ])
+    return [*notices.values(), *references]
+
+

@@ -13,14 +13,18 @@ import sys
 import tarfile
 import tempfile
 
+from context_paths import checkout_environment
 
-KNOWLEDGE = 'stalker2-knowledge'
-MODS = 'stalker2-mods'
+
+KNOWLEDGE = 'knowledge'
+SOURCE = 'source'
+LEGACY_LAYOUT = ('stalker2-knowledge', 'stalker2-mods')
+ENGINEERING_LAYOUT = (KNOWLEDGE, SOURCE)
 MANIFEST = 'manifest.json'
 GENERATED = {'context/' + name for name in (
     'reference.sqlite3', 'sources.json', 'docs-index.tsv', 'source-map.tsv',
-    'cvar-prefixes.tsv',
 )}
+LEGACY_GENERATED = GENERATED | {'context/cvar-prefixes.tsv'}
 
 
 def run(args, *, cwd=None, env=None, **kwargs):
@@ -44,12 +48,18 @@ def file_entry(path):
     return {'sha256': sha, 'mode': stat.S_IMODE(mode)}
 
 
-def inventory(workspace):
+def checkout_layout(workspace):
     if workspace.is_symlink() or not workspace.is_dir():
         raise ValueError(f'Expected a workspace directory: {workspace}')
-    for name in (KNOWLEDGE, MODS):
-        if not (workspace / name).is_dir():
-            raise ValueError(f'Missing checkout: {name}')
+    names = {path.name for path in workspace.iterdir()}
+    for layout in (ENGINEERING_LAYOUT, LEGACY_LAYOUT, (KNOWLEDGE,)):
+        if names == set(layout) and all((workspace / name).is_dir() for name in layout):
+            return layout
+    raise ValueError('Expected a knowledge checkout and optional matching source checkout in the workspace.')
+
+
+def inventory(workspace):
+    checkout_layout(workspace)
     entries = {}
     for path in sorted(workspace.rglob('*')):
         name = path.relative_to(workspace).as_posix()
@@ -105,7 +115,7 @@ def copy_ignored(repo, target, value):
     path = relative(value)
     source = repo / path
     destination = target / path
-    if (value in GENERATED or value.startswith(('context/metadata-', 'context/.metadata-'))
+    if (value in LEGACY_GENERATED or value.startswith(('context/metadata-', 'context/.metadata-'))
             or not source.resolve().is_relative_to(repo) or source.is_symlink()
             or not source.is_file() or destination.exists()
             or subprocess.run(['git', 'check-ignore', '-q', '--', value], cwd=repo).returncode != 0):
@@ -120,9 +130,14 @@ def copy_ignored(repo, target, value):
 def freeze(stage, args):
     workspace = stage / 'workspace'
     workspace.mkdir()
-    repos = {KNOWLEDGE: args.knowledge.resolve(), MODS: args.mods.resolve()}
-    revisions = {KNOWLEDGE: args.knowledge_ref, MODS: args.mods_ref}
-    extras = {KNOWLEDGE: sorted(set(args.include_knowledge)), MODS: sorted(set(args.include_mods))}
+    knowledge, source = LEGACY_LAYOUT if args.mods else ENGINEERING_LAYOUT
+    repos = {knowledge: args.knowledge.resolve()}
+    if args.mods or args.source:
+        repos[source] = (args.mods or args.source).resolve()
+    elif args.include_source:
+        raise ValueError('--include-source requires --source')
+    revisions = {knowledge: args.knowledge_ref, source: args.source_ref}
+    extras = {knowledge: sorted(set(args.include_knowledge)), source: sorted(set(args.include_source))}
     commits = {}
     for name, repo in repos.items():
         target = workspace / name
@@ -141,26 +156,31 @@ def prepare(stage, args):
         raise ValueError('Supply both --patch and explicit --allow-change paths for a candidate')
     workspace = stage / 'workspace'
     shutil.copytree(source / 'workspace', workspace)
-    knowledge = workspace / KNOWLEDGE
+    layout = checkout_layout(workspace)
+    knowledge_name = layout[0]
+    source_name = layout[1] if len(layout) > 1 else None
+    knowledge = workspace / knowledge_name
+    legacy = (knowledge_name, source_name) == LEGACY_LAYOUT
+    generated = LEGACY_GENERATED if legacy else GENERATED
     patch_hash = None
     changes = []
     if args.patch:
-        permitted = {f'{KNOWLEDGE}/{relative(path)}' for path in args.allow_change}
+        permitted = {f'{knowledge_name}/{relative(path)}' for path in args.allow_change}
         patch = args.patch.resolve().read_bytes()
         patch_hash = hashlib.sha256(patch).hexdigest()
         env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(workspace))
         run(['git', 'apply', '--check', '-'], cwd=knowledge, env=env, input=patch)
         run(['git', 'apply', '-'], cwd=knowledge, env=env, input=patch)
         changes = sorted(differences(snapshot['files'], inventory(workspace)))
-        if set(changes) != permitted or any(path in GENERATED for path in args.allow_change):
+        if set(changes) != permitted or any(path in LEGACY_GENERATED for path in args.allow_change):
             raise ValueError(f'Candidate changes must exactly match --allow-change: {changes}')
-    if any((knowledge / path).exists() for path in GENERATED):
+    if any((knowledge / path).exists() for path in LEGACY_GENERATED):
         raise ValueError('Generated text indexes must be built in the trial')
-    env = dict(os.environ, STALKER2_MODS_ROOT=str(workspace / MODS), PYTHONDONTWRITEBYTECODE='1')
+    env = checkout_environment(workspace / source_name if source_name else None, legacy=legacy)
     for action in ('build', 'check'):
         run([sys.executable, 'tools/context_index.py', action], cwd=knowledge, env=env)
     files = inventory(workspace)
-    expected = set(changes) | {f'{KNOWLEDGE}/{path}' for path in GENERATED}
+    expected = set(changes) | {f'{knowledge_name}/{path}' for path in generated}
     if differences(snapshot['files'], files) != expected:
         raise ValueError('Index generation changed unexpected files')
     return write_manifest(stage, {'kind': 'trial', 'snapshot': snapshot['id'],
@@ -169,7 +189,8 @@ def prepare(stage, args):
 
 def publish(args, operation):
     destination = args.destination.resolve()
-    inputs = ((args.knowledge, args.mods) if operation is freeze else (args.snapshot,))
+    inputs = (tuple(path for path in (args.knowledge, args.mods or args.source) if path is not None)
+              if operation is freeze else (args.snapshot,))
     if any(destination.is_relative_to(path.resolve()) for path in inputs):
         raise ValueError('Place the destination outside the input trees')
     if destination.exists():
@@ -192,11 +213,16 @@ def main():
     command = commands.add_parser('freeze')
     command.add_argument('destination', type=Path)
     command.add_argument('--knowledge', type=Path, default=root)
-    command.add_argument('--mods', type=Path, default=root.parent / MODS)
+    source = command.add_mutually_exclusive_group()
+    source.add_argument('--source', type=Path, help='Optional external source checkout')
+    source.add_argument('--mods', type=Path, help=argparse.SUPPRESS)
     command.add_argument('--knowledge-ref', default='HEAD')
-    command.add_argument('--mods-ref', default='HEAD')
+    command.add_argument('--source-ref', default='HEAD')
+    command.add_argument('--mods-ref', dest='source_ref', default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     command.add_argument('--include-knowledge', action='append', default=[])
-    command.add_argument('--include-mods', action='append', default=[])
+    command.add_argument('--include-source', action='append', default=[])
+    command.add_argument('--include-mods', dest='include_source', action='append',
+                         default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     command = commands.add_parser('prepare')
     command.add_argument('snapshot', type=Path)
     command.add_argument('destination', type=Path)

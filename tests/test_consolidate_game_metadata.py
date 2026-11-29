@@ -1,12 +1,14 @@
 import importlib.util
 import io
 import json
+import sys
 import tarfile
 import tempfile
 import unittest
 from unittest import mock
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 spec = importlib.util.spec_from_file_location('corpus', Path(__file__).resolve().parents[1] / 'tools/consolidate_game_metadata.py')
 c = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(c)

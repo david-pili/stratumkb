@@ -1,5 +1,5 @@
 {
   "schema_version": 1,
-  "domains": [{"id": "rendering", "label": "Rendering"}],
-  "mechanisms": [{"id": "cvar", "label": "Console variable"}]
+  "domains": [{"id": "reliability", "label": "Reliability"}],
+  "mechanisms": [{"id": "retry", "label": "Retry policy"}]
 }

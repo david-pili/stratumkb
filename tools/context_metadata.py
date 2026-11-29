@@ -13,9 +13,8 @@ import tempfile
 from pathlib import Path
 
 VERSION = 1
-CORPUS = 'reference/game-metadata/stalker2'
+from context_stalker2 import CORPUS, CAPTURES
 MANIFEST = CORPUS + '/manifest.json'
-CAPTURES = ('clean-menu', 'clean-ingame', 'modded-ingame')
 LIMIT = 2500
 
 

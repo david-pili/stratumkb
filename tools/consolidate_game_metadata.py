@@ -3,8 +3,10 @@
 import argparse, collections, ctypes, hashlib, json, os, re, shutil, sys, tarfile, tempfile
 from pathlib import Path, PurePosixPath
 
+from context_stalker2 import CORPUS
+
 ROOT = Path(__file__).resolve().parents[1]
-DEST = ROOT / 'reference/game-metadata/stalker2'
+DEST = ROOT / CORPUS
 SOURCES = [('start.tar.gz', 'clean-menu'), ('ingame.tar.gz', 'clean-ingame'), ('modded.tar.gz', 'modded-ingame')]
 BUILD = 'builds/unverified-captures'
 PLAN = None
@@ -299,7 +301,7 @@ def configure_plan(path, destination):
     if len({a for a, _ in sources}) != len(sources) or len({c for _, c in sources}) != len(sources):
         raise ValueError('duplicate archive or capture identifier')
     target = destination.resolve()
-    legacy = (ROOT / 'reference/game-metadata/stalker2').resolve()
+    legacy = (ROOT / CORPUS).resolve()
     if not target.is_relative_to(ROOT.resolve()) or target == legacy or target in legacy.parents or legacy in target.parents:
         raise ValueError('destination must be separate from the existing corpus and inside the workspace')
     PLAN, SOURCES, BUILD, DEST = plan, sources, 'builds/' + identity, target

@@ -6,13 +6,7 @@ import re
 
 from context_paths import workspace_path
 
-SOURCE_FILES = (
-    'projects/FSRControlPanel/source/FSRControlPanel/Scripts/main.lua',
-    'projects/FSRControlPanel/source/FSRControlPanel/Scripts/panel.lua',
-    'projects/FSRControlPanel/source/FSRControlPanel/Scripts/engine.lua',
-    'projects/FSRControlPanel/source/FSRControlPanel/Scripts/fsr_properties.lua',
-    'projects/FSRControlPanel/source/FSRControlPanel/Scripts/rex_properties.lua',
-)
+from context_stalker2 import SOURCE_FILES
 MAX_SOURCE_BYTES = 2 * 1024 * 1024
 PATH = r'(/Script/[^"\'\s]+|/Game/[^"\'\s]+)'
 CALL = re.compile(r'\b(StaticFindObject|FindFirstOf|FindAllOf|RegisterHook|engine\.find)\s*\(\s*(["\'])' + PATH + r'\2\s*\)')

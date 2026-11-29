@@ -16,23 +16,23 @@ class WorkspaceSnapshots(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.knowledge = self.root / 'knowledge'
-        self.mods = self.root / 'mods'
+        self.source = self.root / 'source'
         self.put(self.knowledge, '.gitignore', '/original.txt\n')
         self.put(self.knowledge, 'context/finding.txt', 'shared evidence\n')
         self.put(self.knowledge, 'tools/route.py', 'old route\n')
-        self.put(self.mods, 'projects/mod.txt', 'unchanged mod\n')
+        self.put(self.source, 'src/main.txt', 'unchanged source\n')
         self.put(self.knowledge, 'tools/context_index.py', f'''
 import os
 from pathlib import Path
 import sys
-assert (Path(os.environ['STALKER2_MODS_ROOT']) / 'projects/mod.txt').is_file()
+assert (Path(os.environ['STRATUMKB_SOURCE_ROOT']) / 'src/main.txt').is_file()
 for path in {sorted(snapshot.GENERATED)!r}:
     if sys.argv[1] == 'build':
         Path(path).write_text('built index')
     else:
         assert Path(path).read_text() == 'built index'
 ''')
-        for repo in (self.knowledge, self.mods):
+        for repo in (self.knowledge, self.source):
             subprocess.run(['git', 'init', '-q', '--template='], cwd=repo, check=True)
             subprocess.run(['git', 'add', '.'], cwd=repo, check=True)
             subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com',
@@ -52,7 +52,7 @@ for path in {sorted(snapshot.GENERATED)!r}:
 
     def freeze(self, *args):
         frozen = self.root / 'frozen'
-        self.cli('freeze', frozen, '--knowledge', self.knowledge, '--mods', self.mods, *args)
+        self.cli('freeze', frozen, '--knowledge', self.knowledge, '--source', self.source, *args)
         return frozen
 
     def test_candidate_does_not_inherit_trial_findings(self):

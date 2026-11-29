@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Create an indexed knowledge workspace and mod checkout from synthetic inputs."""
+"""Create an indexed knowledge workspace and source checkout from synthetic inputs."""
 
 import argparse
-import os
 from pathlib import Path
 import shlex
 import shutil
@@ -10,7 +9,8 @@ import subprocess
 import sys
 import tempfile
 
-from context_snapshot import GENERATED, KNOWLEDGE, MODS
+from context_paths import PROFILE_VARIABLE, SOURCE_ROOT_VARIABLE, checkout_environment
+from context_snapshot import GENERATED, KNOWLEDGE, SOURCE
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,7 +18,7 @@ RUNTIME_TOOLS = (
     'consolidate_game_metadata.py', 'context_author.py', 'context_code_refs.py',
     'context_index.py', 'context_knowledge.py', 'context_metadata.py',
     'context_paths.py', 'context_research_routes.py', 'context_snapshot.py',
-    'context_subsystem.py',
+    'context_subsystem.py', 'context_stalker2.py',
 )
 
 
@@ -39,18 +39,18 @@ def create(destination):
     with tempfile.TemporaryDirectory(prefix='.stratumkb-demo-', dir=destination.parent) as directory:
         stage = Path(directory) / 'demo'
         knowledge = stage / KNOWLEDGE
-        mods = stage / MODS
+        source = stage / SOURCE
         shutil.copytree(fixtures / 'knowledge', knowledge)
-        shutil.copytree(fixtures / 'mods', mods)
+        shutil.copytree(fixtures / 'source', source)
         (knowledge / 'tools').mkdir()
         for name in RUNTIME_TOOLS:
             shutil.copy2(ROOT / 'tools' / name, knowledge / 'tools' / name)
         ignored = ['__pycache__/', '/context/metadata-*', '/context/.metadata-*']
         ignored.extend('/' + path for path in sorted(GENERATED))
         (knowledge / '.gitignore').write_text('\n'.join(ignored) + '\n', encoding='utf-8')
-        for repo in (knowledge, mods):
+        for repo in (knowledge, source):
             commit_fixture(repo)
-        env = dict(os.environ, STALKER2_MODS_ROOT=str(mods), PYTHONDONTWRITEBYTECODE='1')
+        env = checkout_environment(source)
         for command in ('build', 'check'):
             subprocess.run([sys.executable, 'tools/context_index.py', command],
                            cwd=knowledge, env=env, check=True)
@@ -67,8 +67,9 @@ def main():
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f'{error}\n')
     print(f'cd {shlex.quote(str(destination / KNOWLEDGE))}')
-    print(f'export STALKER2_MODS_ROOT={shlex.quote(str(destination / MODS))}')
-    print(f'{shlex.quote(sys.executable)} tools/context_index.py cvar r.Demo.Visibility')
+    print(f'export {PROFILE_VARIABLE}=engineering')
+    print(f'export {SOURCE_ROOT_VARIABLE}={shlex.quote(str(destination / SOURCE))}')
+    print(f'{shlex.quote(sys.executable)} tools/context_index.py search retry_delay --kind source')
 
 
 if __name__ == '__main__':

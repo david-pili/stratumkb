@@ -1,22 +1,33 @@
 #!/usr/bin/env python3
-"""Build and query a local, source-linked modding reference. Standard library only."""
+"""Build and query a local source-linked engineering knowledge base."""
 import argparse, collections, hashlib, json, re, sqlite3, sys, tempfile
+import os
 from contextlib import closing
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import context_knowledge as knowledge
-import context_subsystem as subsystem
-from context_paths import is_mod_path, mod_root, workspace_path
+from context_paths import is_external_path, legacy_profile, workspace_path
+from context_stalker2 import CVAR_CACHE
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'context'
 DB = OUT / 'reference.sqlite3'
-TEXT_INPUTS = ('reference/cvars/cvar-cache.tsv', knowledge.TAXONOMY)
+CONFIG = 'context/workspace.json'
+SOURCE_SUFFIXES = frozenset('c cc cpp h hpp cs go java js jsx kt lua mjs php proto py rb rs sh sql swift ts tsx vue svelte'.split())
+DOC_SUFFIXES = frozenset({'.md', '.mdx', '.rst', '.adoc'})
+ENGINEERING_SUFFIXES = (knowledge.TEXT_SUFFIXES | DOC_SUFFIXES
+                        | {'.' + suffix for suffix in SOURCE_SUFFIXES | {'toml', 'yaml', 'yml'}}) - {'.log'}
+SKIP_DIRECTORIES = {'node_modules', '__pycache__'}
+GENERATED_INPUTS = {CONFIG, *(f'context/{name}' for name in (
+    'reference.sqlite3', 'sources.json', 'docs-index.tsv', 'source-map.tsv', 'cvar-prefixes.tsv',
+))}
 SETUP = 'Run python3 tools/context_demo.py DEST for a demo, or see README.md for local inputs.'
 
 
 def require_text_inputs():
-    missing = [path for path in TEXT_INPUTS if not (ROOT / path).is_file()]
+    needed = ((knowledge.TAXONOMY, CVAR_CACHE) if legacy_profile() else
+              (knowledge.TAXONOMY,) if knowledge.inputs(ROOT) else ())
+    missing = [path for path in needed if not (ROOT / path).is_file()]
     if missing:
         raise ValueError(f'Missing text index inputs: {", ".join(missing)}. {SETUP}')
 
@@ -25,33 +36,64 @@ def clean(s):
     return re.sub(r'\s+', ' ', s).strip()
 def unescape(s):
     return re.sub(r'\\([trn\\])', lambda m: {'t':'\t','r':'\r','n':'\n','\\':'\\'}[m[1]], s)
-def files():
-    mods = mod_root(ROOT)
+
+def engineering_config():
+    try:
+        return workspace_path(ROOT, CONFIG).read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def engineering_files(config):
+    if config is None:
+        roots = ['docs'] if (ROOT / 'docs').is_dir() else []
+    else:
+        data = json.loads(config)
+        if (not isinstance(data, dict) or set(data) != {'index_paths'}
+                or not isinstance(data['index_paths'], list)
+                or any(not isinstance(path, str) for path in data['index_paths'])):
+            raise ValueError(f'{CONFIG} must contain an index_paths list of workspace-relative paths.')
+        roots = data['index_paths']
     found = {}
-    for folder in ['reference/ue4ss/docs', 'projects/FSRControlPanel', 'profiles/graphics', 'benchmarks/reports', 'reference/ue4ss/distributions/dev-4.0.0', 'reference/ue4ss/dev-runtime.md', 'reference/ue4ss/agent-guide']:
-        owner = mods if is_mod_path(folder) else ROOT
-        base = workspace_path(ROOT, folder)
-        for p in ([base] if base.is_file() else base.rglob('*')):
-            relative = p.relative_to(owner)
-            if not p.is_file() or 'archives' in relative.parts or p.suffix.lower() not in knowledge.TEXT_SUFFIXES - {'.log', '.tsv'}:
-                continue
-            path = workspace_path(ROOT, relative.as_posix())
-            if 'Docs' in relative.parts:
-                canonical = workspace_path(ROOT, 'reference/ue4ss/docs/' +
-                                           Path(*relative.parts[relative.parts.index('Docs') + 1:]).as_posix())
-                if canonical.is_file() and canonical.read_bytes() == p.read_bytes():
-                    continue  # Index duplicates once; include future changed/new bundled docs.
-            found[relative.as_posix()] = path
-    cache = TEXT_INPUTS[0]
-    found[cache] = workspace_path(ROOT, cache)
-    return sorted(found.items())
+    for logical in roots:
+        base = workspace_path(ROOT, logical)
+        parts = PurePosixPath(logical).parts
+        if logical in GENERATED_INPUTS or any(part.startswith('.') or part in SKIP_DIRECTORIES for part in parts):
+            raise ValueError(f'Hidden or generated index path: {logical}')
+        if base.is_file():
+            found[logical] = base
+            continue
+        if not base.is_dir():
+            raise ValueError(f'Configured index path is missing: {logical}')
+        if base.is_symlink():
+            raise ValueError(f'Index directories must be real paths: {logical}')
+        for directory, dirs, names in os.walk(base):
+            parent = Path(directory)
+            dirs[:] = [name for name in dirs if not name.startswith('.') and name not in SKIP_DIRECTORIES]
+            for name in names:
+                path = parent / name
+                if (name.startswith('.') or path.suffix.lower() not in ENGINEERING_SUFFIXES
+                        or not path.is_file()):
+                    continue
+                key = (PurePosixPath(logical) / path.relative_to(base).as_posix()).as_posix()
+                if key not in GENERATED_INPUTS:
+                    found[key] = workspace_path(ROOT, key)
+    return found
+
+
+def files(legacy, config):
+    if legacy:
+        from context_stalker2 import files as domain_files
+        return sorted(domain_files(ROOT).items())
+    return sorted(engineering_files(config).items())
+
+
 def connect():
     if not DB.exists():
         raise ValueError(f'Missing text index. Run python3 tools/context_index.py build in a configured workspace. {SETUP}')
     return sqlite3.connect(DB.resolve().as_uri() + '?mode=ro', uri=True)
 def build():
     require_text_inputs()
-    mod_root(ROOT)
     OUT.mkdir(exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=OUT, prefix='.reference-', suffix='.sqlite3', delete=False) as staged_db:
         temp = Path(staged_db.name)
@@ -64,17 +106,23 @@ def build():
             temp.replace(DB)
             for name in (*sidecars, 'sources.json'):
                 (staging / name).replace(OUT / name)
+            if 'cvar-prefixes.tsv' not in sidecars:
+                (OUT / 'cvar-prefixes.tsv').unlink(missing_ok=True)
     finally:
         temp.unlink(missing_ok=True)
     print(message)
 
 def stage_index(c, staging):
-    c.executescript('CREATE TABLE cvars(name TEXT PRIMARY KEY, origin TEXT, value TEXT, help TEXT, path TEXT, line INTEGER); CREATE VIRTUAL TABLE search USING fts5(kind UNINDEXED,title,path UNINDEXED,line UNINDEXED,body, tokenize="unicode61");')
+    legacy = legacy_profile()
+    if legacy:
+        c.execute('CREATE TABLE cvars(name TEXT PRIMARY KEY, origin TEXT, value TEXT, help TEXT, path TEXT, line INTEGER)')
+    c.execute('CREATE VIRTUAL TABLE search USING fts5(kind UNINDEXED,title,path UNINDEXED,line UNINDEXED,body, tokenize="unicode61")')
     manifest=[]; docs=[]; modules=[]; counts=collections.Counter(); cvcount=0
-    for rel, p in files():
+    config = None if legacy else engineering_config()
+    for rel, p in files(legacy, config):
         raw=p.read_bytes(); text=raw.decode('utf-8-sig',errors='replace'); lines=text.splitlines()
         manifest.append({'path':rel,'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()})
-        if p.suffix=='.tsv':
+        if legacy and rel == CVAR_CACHE:
             for n,l in enumerate(lines,1):
                 if not l or l.startswith('#'): continue
                 cells=l.split('\t',3)
@@ -84,7 +132,14 @@ def stage_index(c, staging):
                 c.execute('INSERT INTO search VALUES(?,?,?,?,?)',('cvar',name,rel,n,help_))
                 counts[name.split('.')[0]]+=1; cvcount+=1
             continue
-        kind='doc' if (rel.startswith('reference/ue4ss/docs/') or '/ue4ss/Docs/' in rel or (rel.startswith('reference/ue4ss/agent-guide/') and p.suffix == '.md')) else 'source' if p.suffix in {'.lua','.c','.py','.js','.sh'} else 'notes'
+        if legacy:
+            is_doc = (rel.startswith('reference/ue4ss/docs/') or '/ue4ss/Docs/' in rel
+                      or (rel.startswith('reference/ue4ss/agent-guide/') and p.suffix == '.md'))
+            is_source = p.suffix in {'.lua', '.c', '.py', '.js', '.sh'}
+        else:
+            is_doc = p.suffix.lower() in DOC_SUFFIXES
+            is_source = p.suffix.lower().lstrip('.') in SOURCE_SUFFIXES
+        kind = 'doc' if is_doc else 'source' if is_source else 'notes'
         heading=next((l.lstrip('# ').strip() for l in lines if l.startswith('#')),p.stem)
         if kind=='doc':
             desc=next((clean(l) for l in lines if l.strip() and not l.startswith(('#','|','```','-','>'))),'')
@@ -104,9 +159,13 @@ def stage_index(c, staging):
                 size+=len(lines[end])+1; end+=1
             c.execute('INSERT INTO search VALUES(?,?,?,?,?)',(kind,heading,rel,start+1,'\n'.join(lines[start:end])))
             start=end
-    assert c.execute('SELECT count(*) FROM cvars').fetchone()[0]==cvcount
+    if legacy:
+        assert c.execute('SELECT count(*) FROM cvars').fetchone()[0]==cvcount
     indexed=c.execute('SELECT count(*) FROM search').fetchone()[0]
     entries = {entry['path']: entry for entry in manifest}
+    if config is not None:
+        entries[CONFIG] = {'path': CONFIG, 'bytes': len(config), 'sha256': knowledge.digest(config),
+                           'role': 'configuration'}
     for path, entry in knowledge.build_catalog(ROOT, c, entries).items():
         if path in entries and entries[path]['sha256'] != entry['sha256']:
             raise ValueError(f'Source changed during build: {path}')
@@ -115,12 +174,16 @@ def stage_index(c, staging):
     sidecars = {
         'docs-index.tsv': 'Title\tSource\tIntroduction excerpt (not a complete contract)\n' + '\n'.join(docs) + '\n',
         'source-map.tsv': 'Source\tDeclared symbols and line numbers (heuristic)\n' + '\n'.join(modules) + '\n',
-        'cvar-prefixes.tsv': 'Prefix\tCount\n' + ''.join(f'{k}\t{v}\n' for k, v in counts.most_common()),
     }
+    if legacy:
+        sidecars['cvar-prefixes.tsv'] = 'Prefix\tCount\n' + ''.join(f'{k}\t{v}\n' for k, v in counts.most_common())
     for name, content in sidecars.items():
         (staging / name).write_bytes(content.encode('utf-8'))
     metadata = {
-        'inputs': manifest, 'cvars': cvcount, 'search_chunks': indexed,
+        'profile': 'stalker2' if legacy else 'engineering',
+        'inputs': manifest,
+        **({'cvars': cvcount} if legacy else {}),
+        'search_chunks': indexed,
         'sidecars': {name: knowledge.digest(content.encode('utf-8')) for name, content in sidecars.items()},
     }
     marker = (json.dumps(metadata, indent=2) + '\n').encode('utf-8')
@@ -128,15 +191,17 @@ def stage_index(c, staging):
     c.execute('CREATE TABLE snapshot(manifest_sha256 TEXT NOT NULL)')
     c.execute('INSERT INTO snapshot VALUES (?)', (knowledge.digest(marker),))
     c.commit()
-    return f'Indexed {len(manifest)} files, {cvcount} CVars, {len(docs)} docs, {indexed} searchable chunks.', sidecars
+    cvar_summary = f'{cvcount} CVars, ' if legacy else ''
+    return f'Indexed {len(manifest)} files, {cvar_summary}{len(docs)} docs, {indexed} searchable chunks.', sidecars
 
 def check():
     require_text_inputs()
-    mod_root(ROOT)
     if not (OUT / 'sources.json').is_file():
         raise ValueError('Missing text index manifest. Run python3 tools/context_index.py build.')
     raw = (OUT / 'sources.json').read_bytes()
     manifest = json.loads(raw)
+    if manifest.get('profile', 'stalker2') != ('stalker2' if legacy_profile() else 'engineering'):
+        raise ValueError('STALE: workspace profile changed. Rebuild the context index.')
     with closing(connect()) as c:
         exists = c.execute("SELECT 1 FROM sqlite_master WHERE name = 'snapshot'").fetchone()
         if not exists or c.execute('SELECT manifest_sha256 FROM snapshot').fetchone() != (knowledge.digest(raw),):
@@ -148,7 +213,11 @@ def check():
 
     entries = manifest['inputs']
     old = {e['path']: e['sha256'] for e in entries}
-    paths = {rel for rel, _ in files()}
+    legacy = legacy_profile()
+    config = None if legacy else engineering_config()
+    paths = {rel for rel, _ in files(legacy, config)}
+    if config is not None:
+        paths.add(CONFIG)
     paths.update(p.relative_to(ROOT).as_posix() for p in knowledge.inputs(ROOT))
     paths.update(entry['path'] for entry in entries if entry.get('role') == 'citation')
     current = {}
@@ -162,12 +231,12 @@ def check():
     return bool(changed)
 
 
-def indexed_mod_sources(connection):
+def indexed_external_sources(connection):
     raw = (OUT / 'sources.json').read_bytes()
     if connection.execute('SELECT manifest_sha256 FROM snapshot').fetchone() != (knowledge.digest(raw),):
-        raise ValueError('Index generation mismatch. Run build and check before using mod source routes.')
+        raise ValueError('Index generation mismatch. Run build and check before using source routes.')
     return {entry['path']: entry['sha256'] for entry in json.loads(raw)['inputs']
-            if is_mod_path(entry['path'])}
+            if is_external_path(entry['path'])}
 
 def packet_budget(value):
     try:
@@ -179,26 +248,16 @@ def packet_budget(value):
     return budget
 
 
+
 def main():
     ap=argparse.ArgumentParser(description=__doc__); sp=ap.add_subparsers(dest='cmd',required=True)
     sp.add_parser('build'); sp.add_parser('check')
-    sp.add_parser('metadata-build'); sp.add_parser('metadata-check')
-    q=sp.add_parser('metadata-search'); q.add_argument('query', nargs='?', default='')
-    q.add_argument('--capture', choices=('clean-menu','clean-ingame','modded-ingame'))
-    q.add_argument('--lane', choices=('definition','instance'), default='definition')
-    q.add_argument('--kind')
-    q.add_argument('--class', dest='class_name')
-    for command in ('metadata-detail', 'metadata-resolve'):
-        q=sp.add_parser(command); q.add_argument('id')
-        q.add_argument('--capture', choices=('clean-menu','clean-ingame','modded-ingame'))
-        q.add_argument('--offset', type=int, default=0)
-    q=sp.add_parser('metadata-code'); q.add_argument('id')
-    q.add_argument('--capture', choices=('clean-menu','clean-ingame','modded-ingame'))
-    q=sp.add_parser('search'); q.add_argument('query'); q.add_argument('--kind',choices=['cvar','doc','source','notes']); q.add_argument('--limit',type=int,default=5); q.add_argument('--chars',type=int,default=850)
-    q=sp.add_parser('cvar'); q.add_argument('name')
-    q=sp.add_parser('subsystem'); q.add_argument('query'); q.add_argument('--group',default='')
-    q.add_argument('--role',choices=subsystem.ROLES); q.add_argument('--limit',type=int,default=5)
-    q.add_argument('--offset',type=int,default=0)
+    kinds = ['doc', 'source', 'notes']
+    if legacy_profile():
+        from context_stalker2 import add_commands
+        add_commands(sp)
+        kinds.append('cvar')
+    q=sp.add_parser('search'); q.add_argument('query'); q.add_argument('--kind',choices=kinds); q.add_argument('--limit',type=int,default=5); q.add_argument('--chars',type=int,default=850)
     q=sp.add_parser('read'); q.add_argument('path'); q.add_argument('--line',type=int,default=1); q.add_argument('--lines',type=int,default=45)
     q=sp.add_parser('goal'); q.add_argument('query'); q.add_argument('--limit',type=int,choices=range(1,6),default=3)
     q=sp.add_parser('show'); q.add_argument('id'); q.add_argument('--target-build')
@@ -213,7 +272,7 @@ def main():
         if a.cmd == 'metadata-build' or not (ROOT / 'context/metadata-current.json').is_file():
             if not (ROOT / metadata.MANIFEST).is_file():
                 raise ValueError(f'Missing metadata inputs: {metadata.MANIFEST}. '
-                                 'See README.md for attaching a local corpus.')
+                                 'See examples/stalker2.md for attaching a local corpus.')
         if a.cmd in ('metadata-build', 'metadata-check'):
             marker = metadata.build(ROOT) if a.cmd == 'metadata-build' else metadata.check(ROOT)
             print(f'Metadata {a.cmd[9:]} verified: {sum(marker["counts"].values())} original records; {marker["logical_sha256"]}')
@@ -232,9 +291,9 @@ def main():
         if result is None or not result[1]:
             raise ValueError('Source exceeds the read budget or changed during the read.')
         raw = result[0]
-        if is_mod_path(a.path) and DB.is_file():
+        if is_external_path(a.path) and DB.is_file():
             with closing(connect()) as connection:
-                expected = indexed_mod_sources(connection).get(a.path)
+                expected = indexed_external_sources(connection).get(a.path)
             if expected is not None and knowledge.digest(raw) != expected:
                 raise ValueError(f'Source changed [{a.path}]. {knowledge.REBUILD}')
         for n,l in enumerate(raw.decode('utf-8', errors='replace').splitlines(),1):
@@ -242,7 +301,9 @@ def main():
         return
     with closing(connect()) as c:
         if a.cmd == 'subsystem':
-            print(subsystem.discover(ROOT, c, a.query, a.group, a.role, a.limit, a.offset))
+            from context_subsystem import discover
+
+            print(discover(ROOT, c, a.query, a.group, a.role, a.limit, a.offset))
         elif a.cmd in ('goal', 'show', 'history', 'context'):
             target = a.id if a.cmd == 'show' else a.query
             report = knowledge.query(ROOT, c, a.cmd, target, getattr(a, 'limit', 3),
@@ -265,12 +326,12 @@ def main():
             if a.kind: sql+=' AND kind=?'; params.append(a.kind)
             sql+=' ORDER BY bm25(search),path,CAST(line AS INTEGER) LIMIT ?'; params.append(a.limit)
             rows=c.execute(sql,params).fetchall()
-            mod_sources = indexed_mod_sources(c) if any(is_mod_path(row[2]) for row in rows) else {}
+            external_sources = indexed_external_sources(c) if any(is_external_path(row[2]) for row in rows) else {}
             source_check = knowledge.SourceCheck(ROOT)
             withheld = set()
             for kind,title,path,line,excerpt in rows:
-                if is_mod_path(path):
-                    state = source_check.status(path, mod_sources.get(path))
+                if is_external_path(path):
+                    state = source_check.status(path, external_sources.get(path))
                     if state != 'verified':
                         if path not in withheld:
                             print(f'Source {state} [{path}]. {knowledge.REBUILD}')

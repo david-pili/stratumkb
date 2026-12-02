@@ -1,0 +1,12 @@
+{
+  "index_paths": [
+    "README.md",
+    "GOAL.md",
+    "AGENTS.md",
+    "TODO.md",
+    "docs",
+    "planning",
+    "tools",
+    "tests"
+  ]
+}

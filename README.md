@@ -4,6 +4,8 @@ StratumKB is a local knowledge workbench for agentic engineering. Use it to conn
 
 New here? Start with [Using StratumKB with agents](docs/using-with-agents.md) for one-time setup and persistent instructions that make retrieval and relevant knowledge maintenance part of the agent’s normal workflow.
 
+For work on StratumKB itself, this checkout includes a [project knowledge base](docs/self-knowledge.md) indexing its documentation, implementation and tests.
+
 ## Try it
 
 The demo uses a synthetic job queue and its retry policy. It requires Git, Python 3.12 or newer, and SQLite with FTS5 on Linux.

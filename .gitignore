@@ -4,7 +4,9 @@ __pycache__/
 /demo/
 /local-data/
 /reference/
-/context/
+/context/*
+!/context/workspace.json
+!/context/knowledge/
 /research/
 /releases/
 /archives/

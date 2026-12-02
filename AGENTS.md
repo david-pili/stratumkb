@@ -14,6 +14,24 @@ Read only the documentation necessary for the current task. Planned functionalit
 
 ## Execution efficiency
 
+### StratumKB's own knowledge base
+
+This checkout is also the knowledge workspace for StratumKB itself. Use its
+`tools/context_index.py` and `tools/context_author.py` with
+`STRATUMKB_PROFILE=engineering`. Sources are colocated: use repository-relative
+paths and do not set `STRATUMKB_SOURCE_ROOT` to this checkout.
+
+Check index freshness before the first indexed reuse in a task; review and
+build missing or stale inputs before relying on results. Use direct source
+access for known locations and bounded retrieval for unfamiliar objectives.
+The configured scope and example commands are in `docs/self-knowledge.md`.
+
+Routine relevant research, authored knowledge maintenance and local index
+builds are authorized. Preserve useful discoveries under `context/knowledge/`
+using the supported schema and reference utility; add a minimal taxonomy when
+the first worthwhile record needs one. Validate changed records, then build
+and check once per coherent batch. Do not manufacture records to fill the KB.
+
 Treat context consumption, reasoning effort, tool calls and elapsed time as constrained resources.
 
 - Reuse information already available in context.

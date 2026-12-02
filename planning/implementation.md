@@ -1,16 +1,18 @@
 # Implementation plan
 
-This is the implementation sequence; [handoff](handoff.md) is the resume point. Current work is documentation/planning only. No production milestone has started under this task. The [roadmap](../TODO.md) records options, not a scheduled backlog.
+This is the implementation sequence; [handoff](handoff.md) is the resume point. M1 is complete; M2 has not started. The [roadmap](../TODO.md) records options, not a scheduled backlog.
 
 ## Baseline and priorities
 
 Commit `5c93f5f` already supplies engineering profile input selection, optional external source checkout, docs-only operation, demo retry source/docs, authoring and isolated snapshot comparisons. Rebuilding these capabilities as a new domain-separation or demo milestone would duplicate completed work. [Architecture](../docs/architecture.md) and [adapter inventory](../docs/domain-adapters.md#current-responsibility-map) document current contracts.
 
-Remaining demonstrated gaps are shared domain imports/branches and CVar fields, no generic metadata configuration, fixed Lua allowlists and objective terminology, consolidation plans not accepted by the metadata selector, and no artifact generator. Generic objective discovery relies on authored title/alias matching and explicit lexical fallback; this is a limitation to evaluate, not authorization for semantic retrieval. README roadmap claims are high-level capability summaries; no generic plugin API, telemetry collector or end-to-end productivity result exists.
+M1 removed mandatory domain imports and delegated CVar behavior to the optional profile. Deliberate compatibility branches and the profile-gated CVar field remain. Other demonstrated gaps are no generic metadata configuration, fixed Lua allowlists and objective terminology, consolidation plans not accepted by the metadata selector, and no artifact generator. Generic objective discovery relies on authored title/alias matching and explicit lexical fallback; this is a limitation to evaluate, not authorization for semantic retrieval. README roadmap claims are high-level capability summaries; no generic plugin API, telemetry collector or end-to-end productivity result exists.
 
 The immediate sequence is M1 → M2 → M3. Each milestone stops at its completion boundary and updates the handoff. Later entry gates may narrow scope based on evidence, but may not waive acceptance checks or silently claim planned capabilities.
 
 ## M1 — Finish explicit domain boundaries
+
+**Status:** Complete, 2026-12-02. See [validation](validation.md#m1-implementation-validation) for executed evidence and limits. The requirements below retain the milestone's acceptance contract.
 
 **Objective and motivation:** Remove remaining mandatory STALKER 2 implementation assumptions from reusable text/source/knowledge workflows while preserving the optional profile. Functional corpus independence exists; code-level independence is incomplete.
 

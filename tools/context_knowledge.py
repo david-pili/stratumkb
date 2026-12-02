@@ -271,14 +271,9 @@ def build_catalog(root, db, indexed_sources, *, record_paths=None):
                         "duplicate evidence link")
                 sequence(record.get("implementation", []), lambda ref: resolve(ref, pinned=False), nonempty=False)
                 if "cvars" in record:
-                    sequence(record["cvars"], string)
-                    require(len(set(record["cvars"])) == len(record["cvars"]), "duplicate exact CVar name")
-                    record["cvar_sources"] = {}
-                    for name in record["cvars"]:
-                        row = db.execute("SELECT path FROM cvars WHERE name = ?", (name,)).fetchone()
-                        require(row is not None, f"unknown exact CVar name {name}")
-                        path = row[0]
-                        record["cvar_sources"][path] = indexed_sources[path]["sha256"]
+                    require(legacy_profile(), "capability field 'cvars' requires the stalker2 profile")
+                    from context_stalker2 import validate_cvars
+                    validate_cvars(record, db, indexed_sources)
             elif kind == "evidence":
                 fields(record, (*common, "kind", "mode", "sources"), ("aliases", "artifact", "supersedes"))
                 require(record["kind"] == "observation" and record["mode"] in ("static", "reported"),
@@ -647,25 +642,11 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
         return lines
 
     def cvar_details(item):
-        lines = []
-        for name in item.get("cvars", []):
-            origin, value, help_text, path, line = db.execute(
-                "SELECT origin, value, help, path, line FROM cvars WHERE name = ?", (name,)
-            ).fetchone()
-            state = check.status(path, item["cvar_sources"][path])
-            if state != "verified":
-                lines.append(f"CVar source {state} [{path}]. {REBUILD}")
-                continue
-            locator = f"{path}:{line}"
-            check.locators.add(locator)
-            lines.extend((
-                f"CVar mapping rule: exact name {name} (curated by {item['id']}).",
-                f"Cache snapshot: {value or '(empty)'}. Origin marker: {origin or '(empty)'}. "
-                "Live value and engine access flags are unverified.",
-                f"Documented intent: {help_text or '(no cached help)'}",
-                locator,
-            ))
-        return lines
+        if "cvars" not in item:
+            return []
+        require(legacy_profile(), "capability field 'cvars' requires the stalker2 profile")
+        from context_stalker2 import cvar_details as domain_details
+        return domain_details(item, db, check)
 
     def packet(blocks):
         visible = []

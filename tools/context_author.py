@@ -5,9 +5,11 @@ import argparse
 import json
 import sqlite3
 import sys
+from contextlib import closing
 from pathlib import Path
 
 import context_knowledge as knowledge
+from context_paths import legacy_profile
 
 ROOT = Path(__file__).resolve().parent.parent
 TYPES = ("capability", *knowledge.HISTORY_TYPES)
@@ -76,22 +78,11 @@ def check(root, names):
         knowledge.require(path.is_file(), f"missing record: {name}")
         selected.append(path)
     paths = linked_paths(root, selected)
-    with sqlite3.connect(":memory:") as db:
-        db.execute("CREATE TABLE cvars(name TEXT PRIMARY KEY, path TEXT)")
-        cache = root / "reference/cvars/cvar-cache.tsv"
-        wanted = set()
-        for path in paths:
-            record = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(record, dict) and str(record.get("id", "")).startswith("capability:"):
-                wanted.update(record.get("cvars", []))
+    with closing(sqlite3.connect(":memory:")) as db:
         indexed = {}
-        if wanted:
-            with cache.open(encoding="utf-8") as source:
-                for line in source:
-                    name = line.split("\t", 1)[0].replace("\\t", "\t").replace("\\n", "\n")
-                    if name in wanted:
-                        db.execute("INSERT INTO cvars VALUES (?,?)", (name, "reference/cvars/cvar-cache.tsv"))
-            indexed["reference/cvars/cvar-cache.tsv"] = {"sha256": knowledge.digest(cache.read_bytes())}
+        if legacy_profile():
+            from context_stalker2 import author_cvars
+            indexed = author_cvars(root, db, paths)
         knowledge.build_catalog(root, db, indexed, record_paths=paths)
     checked = 0
     for path in selected:

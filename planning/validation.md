@@ -1,4 +1,35 @@
-# Documentation validation
+# Validation record
+
+## M1 implementation validation
+
+Validated 2026-12-02 on Linux with Python 3.15.2, Git and SQLite FTS5. The pre-edit baseline at `c95fbd0` passed 28 tool tests and 17 consolidation tests; the baseline already emitted SQLite connection resource warnings.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| Full tool suite | 33 passed | Existing regression coverage plus four profile-boundary tests and one legacy-path test |
+| Consolidation suite | 17 passed | Synthetic corpus preservation/publication; no canonical corpus operations |
+| Generic import independence | Passed | Explicit/default docs-only mode and engineering demo contain only five generic modules; subprocess guard rejects attempted domain imports during generic CLI checks |
+| Generic workflow | Passed | Build/check, source/doc search, original read, pinned references, local evidence/capability/question checks, exact retrieval, goal/history, bounded packet, relocation and snapshot freeze/prepare/verify |
+| CVar failure/publication | Passed | Engineering rejects field presence with/without cache; STALKER rejects malformed/empty lists, duplicates, unknown and wrong-case names; failed builds/checks preserve prior published bytes |
+| STALKER compatibility comparison | Passed | Ten commands × two selections × two versions = 40 runs; outputs and all five generated file hashes match pre-M1 tools |
+| Cache integrity | Passed | Exact capability-to-cache fingerprints/locators, changed-cache suppression, consistent escaped-name decoding, selected-row local validation and full-cache malformed-row rejection |
+| Profile/path compatibility | Passed | Environment precedence, invalid profile, legacy path ownership, traversal/symlink containment, engineering rebuild cleanup and existing freshness/promotion tests |
+| Git whitespace check | Passed | `git diff --check` |
+
+Run the suites from the StratumKB root:
+
+```sh
+python3 -m unittest discover -s tools -p 'test_*.py'
+python3 -m unittest discover -s tests -p 'test_*.py'
+```
+
+The compatibility comparison used the synthetic originals in `tools/test_context_profiles.py`, identical workspace paths, and tools copied before edits. It exercised build/check, local authoring, case-insensitive exact CLI lookup, doc/source search, subsystem discovery, goal, show and context for explicit and implicit STALKER selection. Database, manifest and three TSV hashes matched exactly. The temporary detailed command/output report is `/tmp/stratumkb-m1-baseline-5O1Py5/comparison.json`; it is supplementary, not a required input. Reproduce by copying tools from `c95fbd0` and the current checkout into independent disposable copies of that fixture and comparing outputs and published hashes.
+
+The CVar field remains schema-version-1 optional syntax for STALKER only; engineering's new diagnostic is intentional. Focused authoring now validates shape before collecting names, closes its in-memory database, and decodes selected cache rows with the index parser, including literal escaped backslashes. Full builds still validate every cache row. Remaining shared branches explicitly preserve legacy paths, source classification, CLI dispatch and optional objective routes; no plugin interface or migration was introduced.
+
+The full tool suite still emitted a SQLite connection `ResourceWarning` while passing. Python 3.12 CI was not independently executed locally. No private corpus, live game, paused hardening work, Nanite trial, telemetry or productivity evaluation was performed. M1 stops here; M2 is next.
+
+## Documentation baseline
 
 Validated 2026-11-29 against implementation baseline `5c93f5f`, with Python 3.15.2, Git and local SQLite on Linux. This task changed documentation/planning only. CI specifies Python 3.12; that interpreter was not independently run here.
 

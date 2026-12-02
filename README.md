@@ -21,6 +21,8 @@ python3 tools/context_author.py ref source/src/retry.py 'def retry_delay'
 
 Choose a new demo destination each time. The demo starts with committed inputs you can use to try the [snapshot evaluation workflow](docs/evaluation.md).
 
+Generated demos contain only the generic indexing, knowledge, authoring, path and snapshot tools; they require no STALKER profile modules or game resources.
+
 ## Use your own project
 
 Keep a knowledge checkout with the StratumKB tools, project docs, and authored records. Optionally connect a separate source checkout with `STRATUMKB_SOURCE_ROOT`. Paths prefixed with `source/` resolve inside that checkout, so citations survive relocation. Other paths resolve in the knowledge checkout.

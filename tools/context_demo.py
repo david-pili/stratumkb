@@ -15,10 +15,8 @@ from context_snapshot import GENERATED, KNOWLEDGE, SOURCE
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_TOOLS = (
-    'consolidate_game_metadata.py', 'context_author.py', 'context_code_refs.py',
-    'context_index.py', 'context_knowledge.py', 'context_metadata.py',
-    'context_paths.py', 'context_research_routes.py', 'context_snapshot.py',
-    'context_subsystem.py', 'context_stalker2.py',
+    'context_author.py', 'context_index.py', 'context_knowledge.py',
+    'context_paths.py', 'context_snapshot.py',
 )
 
 

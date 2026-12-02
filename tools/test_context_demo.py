@@ -10,8 +10,9 @@ import sys
 import tempfile
 import unittest
 
-from context_paths import PROFILE_VARIABLE, SOURCE_ROOT_VARIABLE, checkout_environment
+from context_paths import MOD_ROOT_VARIABLE, PROFILE_VARIABLE, SOURCE_ROOT_VARIABLE, checkout_environment
 from context_snapshot import KNOWLEDGE, SOURCE
+from context_demo import RUNTIME_TOOLS
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,7 +20,31 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class DemoTests(unittest.TestCase):
     def cli(self, root, script, *arguments, env=None, success=True):
-        result = subprocess.run([sys.executable, f'tools/{script}.py', *map(str, arguments)],
+        command = [sys.executable, f'tools/{script}.py', *map(str, arguments)]
+        generic = env is not None and (
+            env.get(PROFILE_VARIABLE) == 'engineering'
+            or (PROFILE_VARIABLE not in env
+                and (MOD_ROOT_VARIABLE not in env or SOURCE_ROOT_VARIABLE in env)))
+        if generic:
+            # Fail even on attempted imports; missing files alone can hide swallowed errors.
+            guard = """
+import importlib.abc, runpy, sys
+domain = {'context_stalker2', 'context_metadata', 'context_subsystem',
+          'context_code_refs', 'context_research_routes', 'consolidate_game_metadata'}
+class RejectDomain(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split('.')[0] in domain:
+            raise AssertionError('Generic workflow imported ' + fullname)
+sys.meta_path.insert(0, RejectDomain())
+sys.argv = sys.argv[1:]
+sys.path.insert(0, 'tools')
+try:
+    runpy.run_path(sys.argv[0], run_name='__main__')
+finally:
+    assert domain.isdisjoint(sys.modules), domain.intersection(sys.modules)
+"""
+            command = [sys.executable, '-c', guard, *command[1:]]
+        result = subprocess.run(command,
                                 cwd=root, env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         return result.stdout if success else result.stderr
@@ -109,12 +134,18 @@ assert not queue.run_one(delays.append)
     def test_docs_only_without_catalog_or_source(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            shutil.copytree(ROOT / 'tools', root / 'tools')
+            (root / 'tools').mkdir()
+            for name in RUNTIME_TOOLS:
+                shutil.copy2(ROOT / 'tools' / name, root / 'tools' / name)
             (root / 'docs').mkdir()
             (root / 'docs/guide.md').write_text('# Guide\nQueue backoff policy.\n')
             env = checkout_environment(root / 'unused')
             env.pop(SOURCE_ROOT_VARIABLE)
             env[PROFILE_VARIABLE] = 'engineering'
+            self.assertNotIn('subsystem', self.cli(root, 'context_index', '--help', env=env))
+            self.cli(root, 'context_index', 'build', env=env)
+            self.assertIn('Fresh:', self.cli(root, 'context_index', 'check', env=env))
+            env.pop(PROFILE_VARIABLE)
             self.cli(root, 'context_index', 'build', env=env)
             self.assertIn('Fresh:', self.cli(root, 'context_index', 'check', env=env))
             self.assertIn('docs/guide.md', self.cli(root, 'context_index', 'search', 'backoff', '--kind', 'doc', env=env))
@@ -144,6 +175,8 @@ assert not queue.run_one(delays.append)
             demo = temp / 'example workspace'
             self.assertIn('Fresh:', self.cli(ROOT, 'context_demo', demo))
             knowledge = demo / KNOWLEDGE
+            self.assertEqual({path.name for path in (knowledge / 'tools').glob('*.py')},
+                             set(RUNTIME_TOOLS))
             env = checkout_environment(demo / SOURCE)
             source = 'source/src/retry.py'
             excerpt = self.cli(knowledge, 'context_index', 'search', 'retry_delay', '--kind', 'source', env=env)
@@ -159,9 +192,38 @@ assert not queue.run_one(delays.append)
                       'scope': 'Synthetic fixture.', 'sources': [ref]}
             record_path = 'context/knowledge/demo-retry.json'
             (knowledge / record_path).write_text(json.dumps(record), encoding='utf-8')
+            capability = {
+                'schema_version': 1, 'id': 'capability:retry-policy', 'title': 'Retry policy',
+                'summary': 'Locate retry policy evidence.', 'scope': 'Synthetic fixture.',
+                'domains': ['reliability'], 'mechanisms': ['retry'], 'aliases': ['retry policy'],
+                'validation': 'static_observed',
+                'evidence': [{'id': record['id'], 'role': 'support'}],
+            }
+            capability_path = 'context/knowledge/retry-policy.json'
+            (knowledge / capability_path).write_text(json.dumps(capability), encoding='utf-8')
+            question = {
+                'schema_version': 1, 'id': 'question:retry-runtime', 'title': 'Retry runtime',
+                'summary': 'Investigate runtime retry behavior.', 'scope': 'Synthetic fixture.',
+                'next_check': 'Execute controlled retry inputs.',
+                'routes': [{'path': source, 'anchor': 'def retry_delay'}],
+            }
+            question_path = 'context/knowledge/retry-runtime.json'
+            (knowledge / question_path).write_text(json.dumps(question), encoding='utf-8')
             self.assertIn('Local check passed', self.cli(knowledge, 'context_author', 'check', record_path, env=env))
+            self.assertIn('Local check passed', self.cli(knowledge, 'context_author', 'check',
+                                                       capability_path, question_path, env=env))
             self.cli(knowledge, 'context_index', 'build', env=env)
+            self.assertIn('Fresh:', self.cli(knowledge, 'context_index', 'check', env=env))
             self.assertIn(source, self.cli(knowledge, 'context_index', 'show', 'evidence:demo-retry', env=env))
+            self.assertIn('capability:retry-policy', self.cli(knowledge, 'context_index', 'goal',
+                                                            'retry policy', env=env))
+            self.assertIn('question:retry-runtime', self.cli(knowledge, 'context_index', 'history',
+                                                           'retry runtime', env=env))
+            packet = self.cli(knowledge, 'context_index', 'context', 'retry policy', '--budget', 1800, env=env)
+            self.assertIn('capability:retry-policy', packet)
+            self.assertIn(source, packet)
+            self.assertLessEqual(len(packet.encode('utf-8')), 1800)
+            self.assertIn('def retry_delay', self.cli(knowledge, 'context_index', 'read', source, env=env))
             moved = demo / 'relocated-source'
             (demo / SOURCE).rename(moved)
             env = checkout_environment(moved)

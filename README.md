@@ -1,21 +1,61 @@
 # StratumKB
+*Persistent knowledge and bounded context for agentic engineering.*
 
-StratumKB helps engineering agents find original evidence and reuse what earlier investigations learned. Its Python CLI runs locally. Indexing and retrieval are deterministic and require no model service.
+This project grew out of several workflow challenges and inefficiencies I've encountered during agentic coding tasks.
 
+Agents would typically begin a task by searching project documentation and source material using relatively coarse retrieval tools. Although they would often find the appropriate starting point, they would gather large volumes of unstructured text in the process, consuming context with unnecessary or redundant information.
+
+New sessions working on the same task would frequently repeat much of this discovery work. Handoff documents helped maintain continuity, but were imperfect, often verbose, and introduced their own context overhead.
+
+When an agent completed a task much of the knowledge acquired during the session was not systematically retained for future use. Persistent agent instructions could help address this, but suffered from similar limitations. As accumulated information grew so did the context required to make use of it.
+
+I started this project with three broad goals:
+
+1. Enable agents to build upon previous research rather than repeatedly rediscover it.
+2. Reduce the volume of unstructured and redundant information agents consume during research.
+3. Persist knowledge across sessions without a corresponding increase in context requirements.
+
+During the initial proof of concept Codex proposed a fourth goal that I've since incorporated into the project.
+
+4. Preserve the evidence, uncertainty, and applicability of acquired knowledge so that agents can reliably build upon it.
+
+**StratumKB is a local knowledge workbench for agentic engineering designed around these goals.**
+
+It makes knowledge a persistent property of the engineering environment rather than a transient property of an agent's context.
+
+The underlying philosophy is that agent effectiveness need not scale solely with model size or reasoning capabilities. By reducing the work required of the model, we can enable agents to accomplish more with the capabilities they already have.
 ## Architecture
 
-```mermaid
-flowchart LR
-    S["Source, docs and captures"] --> I["Searchable text and metadata"]
-    I --> A["Agent investigation"]
-    K["Authored knowledge catalog"] -->|"Exact lookup or bounded context"| A
-    A -->|"Preserve findings with evidence"| K
-    A -->|"Follow citations"| S
-```
+StratumKB separates information processing, knowledge representation, and retrieval from the reasoning performed by the agent. It is built around several complementary mechanisms:
 
-An agent can search project text with SQLite FTS5 or look up prior research by ID, title or alias. A context packet fits selected records and source locators to a byte budget. For example, one investigation can record that the queue policy caps retry delays at 30 seconds. A later agent can retrieve that observation, open the cited policy and see when its contents have changed since the observation was recorded.
+- **Deterministic information processing** — Source material, documentation, and engineering artifacts are processed into searchable text and structured metadata using conventional software rather than model inference.
+- **Structured knowledge representation** — Research findings, capabilities, hypotheses, experiments, and implementation guidance are maintained as structured records, independently of any particular agent or session.
+- **Hybrid retrieval** — Agents access information through full-text search, exact identifier lookup, structured queries, and goal-oriented discovery.
+- **Progressive disclosure** — Information is retrieved at increasing levels of detail as needed. Bounded context packets allow agents to acquire relevant knowledge without ingesting entire documents or research histories.
+- **Evidence and provenance** — Knowledge records retain references to supporting source material, validation conditions, and uncertainty. Source freshness checks allow agents to identify when underlying evidence has changed.
+- **Cumulative knowledge acquisition** — Agents can preserve discoveries, validated findings, and unsuccessful approaches as reusable knowledge for subsequent investigations.
 
-The [architecture guide](docs/architecture.md) describes the indexes, evidence checks and optional domain metadata. [Evaluation snapshots](docs/evaluation.md) let you compare retrieval changes against the same starting evidence.
+The underlying infrastructure uses Python, SQLite, and FTS5 without requiring embeddings, model inference, or external retrieval services.
+
+The architecture is designed to allow the knowledge corpus to grow independently of the context required to use it. Agents remain responsible for reasoning, investigation, and implementation, while StratumKB handles much of the repetitive work involved in acquiring, organizing, and retrieving information.
+
+See the [architecture guide](docs/architecture.md) for implementation details and [evaluation snapshots](docs/evaluation.md) for retrieval evaluations and regression testing.
+
+## Evaluation and current focus
+
+While StratumKB has undergone functional testing and preliminary retrieval evaluations, its effectiveness in real-world agentic engineering workflows has yet to be rigorously quantified.
+
+The current focus of the project is establishing a reproducible evaluation methodology across three areas:
+
+- **Retrieval quality** — The relevance and accuracy of information retrieved during engineering tasks.
+- **Cost efficiency** — Reductions in the overall cost of completing engineering tasks, accounting for both model usage and the overhead introduced by StratumKB.
+- **Agent performance** — Improvements in task completion and implementation quality across models of varying capabilities.
+
+Of particular interest is whether a smaller model equipped with StratumKB can perform engineering tasks that would otherwise require a more capable model.
+
+The long-term objective is to establish empirically how much agent effectiveness can be improved through better engineering infrastructure rather than increased model capacity alone.
+
+Existing evaluation methods and preliminary results are documented in [Evaluation](docs/evaluation.md).
 
 ## Try it
 

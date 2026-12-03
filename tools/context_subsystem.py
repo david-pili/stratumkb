@@ -31,14 +31,14 @@ MAX_BYTES = 2500
 
 
 def identify(query):
-    """Only route explicit, unambiguous subsystem language."""
+    """Return the single explicitly named supported subsystem key, or None for ambiguous/absent intent."""
     matches = [key for key, patterns in ALIASES.items()
                if any(re.search(pattern, query, re.I) for pattern in patterns)]
     return matches[0] if len(matches) == 1 else None
 
 
 def role(name, help_):
-    """Heuristic intent label, never a runtime access or performance assertion."""
+    """Assign a heuristic CVar intent label from name/help, without runtime access or performance claims."""
     n = name.casefold(); h = help_.casefold()[:400]
     if re.search(r'(^|\.)(visualiz\w*|debug\w*|dump|drawdebug|show|stats?|tracecapture)(\.|$)', n) or re.search(r'\b(debug\w*|visualiz\w*|draw debug)\b', h):
         return 'debug'
@@ -56,12 +56,14 @@ def role(name, help_):
 
 
 def _rows(db, key):
+    """Fetch a subsystem namespace from the CVar table and enforce exact terminal namespace boundaries."""
     label, prefixes = SUBSYSTEMS[key]
     clauses = ['lower(name) LIKE ?' for _ in prefixes]
     params = [prefix.casefold() + '%' for prefix in prefixes]
     rows = db.execute('SELECT name,value,help,path,line FROM cvars WHERE ' + ' OR '.join(clauses), params).fetchall()
     # SQL LIKE can match names beyond a terminal non-dot prefix; enforce boundaries.
     def member(name, prefix):
+        """Test case-insensitive exact or dot-delimited namespace membership beyond SQL prefix matching."""
         name = name.casefold(); prefix = prefix.casefold()
         return name == prefix or name.startswith(prefix if prefix.endswith('.') else prefix + '.')
     return [(n, v, h, p, line, next(prefix for prefix in prefixes if member(n, prefix)))
@@ -69,6 +71,7 @@ def _rows(db, key):
 
 
 def _parts(name, prefix, key):
+    """Split a namespace suffix into group components, keeping the LumenScene namespace under Scene."""
     suffix = name[len(prefix):]
     if key == 'lumen' and prefix.casefold() == 'r.lumenscene.':
         return ('Scene',) + tuple(suffix.split('.'))
@@ -76,10 +79,12 @@ def _parts(name, prefix, key):
 
 
 def _selector(parts):
+    """Join case-folded group components into a slash-delimited discovery selector."""
     return '/'.join(part.casefold() for part in parts)
 
 
 def _limited(lines):
+    """Fit complete report lines within MAX_BYTES, reserving a narrowing notice on truncation."""
     result = []
     notice = '… Output limit reached; select a group or role to narrow.'
     for line in lines:
@@ -94,6 +99,13 @@ def _limited(lines):
 
 
 def discover(root, db, query, group='', role_filter=None, limit=5, offset=0):
+    """Return a bounded name-derived CVar subsystem overview with groups and candidates.
+
+    Validate role, limit and group-page offset; verify manifest/database coupling
+    and original cache hash before discovery. Group by namespace, rank by heuristic
+    intent and offer source follow-ups with freshness notices. Values remain
+    historical and membership/roles do not establish runtime behavior.
+    """
     key = query if query in SUBSYSTEMS else identify(query)
     if not key:
         return 'No unambiguous supported CVar subsystem. Use goal, metadata-search, or a known symbol.'

@@ -26,19 +26,23 @@ FINDING_OUTCOMES = {
 
 
 def digest(raw):
+    """Return the lowercase SHA-256 identity of a byte stream."""
     return hashlib.sha256(raw).hexdigest()
 
 
 def inputs(root):
+    """Return sorted authored JSON input paths recursively under context/knowledge/."""
     return sorted((root / DIRECTORY).rglob("*.json"))
 
 
 def require(condition, message):
+    """Raise ValueError with message when a validation condition is false."""
     if not condition:
         raise ValueError(message)
 
 
 def fields(value, required, optional=()):
+    """Require an object with exactly the required and permitted optional field names."""
     require(isinstance(value, dict), f"expected fields {', '.join(required)}; value is not an object")
     missing = sorted(set(required) - value.keys())
     extra = sorted(value.keys() - set(required) - set(optional))
@@ -48,35 +52,47 @@ def fields(value, required, optional=()):
 
 
 def string(value):
+    """Require a nonempty printable string, rejecting whitespace-only content."""
     require(isinstance(value, str) and value.strip() and value.isprintable(), "expected printable text")
 
 
 def slug(value):
+    """Require lowercase alphanumeric identifier segments separated by single hyphens."""
     require(isinstance(value, str) and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", value),
             "invalid identifier")
 
 
 def sequence(value, validate, *, nonempty=True):
+    """Require a list and validate each member; allow an empty list only when requested."""
     require(isinstance(value, list) and (value or not nonempty), "expected a list")
     for item in value:
         validate(item)
 
 
 def record_type(identifier):
+    """Return the type prefix before the first colon in a record identifier."""
     return identifier.partition(":")[0]
 
 
 def research_scope(record):
+    """Return the exact claim, scope, target and build tuple used to compare research records."""
     return tuple(record[key] for key in ("claim", "scope", "target", "build"))
 
 
 def supersession_link(link):
+    """Validate the exact id/reason shape and printable content of a supersession link."""
     fields(link, ("id", "reason"))
     string(link["id"])
     string(link["reason"])
 
 
 def validate_research(record, kind, common, resolve):
+    """Validate question, experiment or finding fields with the supplied reference resolver.
+
+    Resolve routes unpinned and experiment originals pinned. Enforce negative-run
+    controls, permitted outcomes/validation, and explicit nullable target/build.
+    Raise ValueError on schema errors; cross-record promotion is checked separately.
+    """
     optional = ("aliases", "supersedes")
     if kind == "question":
         fields(record, (*common, "next_check", "routes"), optional)
@@ -109,6 +125,12 @@ def validate_research(record, kind, common, resolve):
 
 
 def validate_research_links(records):
+    """Validate finding promotion and supersession relationships across records.
+
+    Require matching experiment scope/outcome or exactly supported static evidence;
+    reject dangling links, multiple successors and supersession cycles. Validation
+    checks recorded consistency, not whether experiments actually ran.
+    """
     superseded = {}
     for identifier, record in records.items():
         for link in record.get("supersedes", []):
@@ -144,6 +166,7 @@ def validate_research_links(records):
 
 
 def load_json(root, rel):
+    """Read a schema-v1 JSON object through workspace path rules; return data, byte hash and size."""
     raw = workspace_path(root, rel).read_bytes()
     data = json.loads(raw.decode("utf-8"))
     require(isinstance(data, dict) and type(data.get("schema_version")) is int
@@ -152,6 +175,11 @@ def load_json(root, rel):
 
 
 def anchor_line(raw, anchor):
+    """Return a unique literal anchor's one-based line, or None if absent or ambiguous.
+
+    Normalize UTF-8 BOM and CR/LF variants for location only; byte hashes remain
+    identities of the original unnormalized stream.
+    """
     content = raw.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
     first = content.find(anchor)
     if first >= 0 and content.find(anchor, first + 1) < 0:
@@ -160,6 +188,12 @@ def anchor_line(raw, anchor):
 
 
 def read_text(path, limit):
+    """Read a file within a byte limit, returning (bytes, stable-size flag) or None.
+
+    Return None without reading oversized content; a size change during reading
+    returns bytes with False so callers can charge their read budget. Missing
+    files raise FileNotFoundError. Stable size alone does not establish identity.
+    """
     if not path.is_file():
         raise FileNotFoundError(path)
     with path.open("rb") as file:
@@ -174,7 +208,13 @@ def read_text(path, limit):
 
 
 def inspect_reference(root, ref, *, pinned, strict=False, cache=None):
-    """Apply the catalog's source-reference contract; strict mode is for authoring."""
+    """Validate a pinned or unpinned text reference and return current hash, size and line.
+
+    Resolve safe workspace paths and unique literal anchors within READ_LIMIT;
+    optionally reuse a caller-supplied byte cache. Strict authoring rejects stale
+    pins and unresolved anchors. Non-strict historical pins may retain changed
+    originals or unresolved anchors for later review. Never rewrite authored pins.
+    """
     fields(ref, ("path", "anchor", "sha256") if pinned else ("path", "anchor"))
     string(ref["anchor"])
     path = workspace_path(root, ref["path"])
@@ -204,16 +244,25 @@ def inspect_reference(root, ref, *, pinned, strict=False, cache=None):
 
 
 def build_catalog(root, db, indexed_sources, *, record_paths=None):
-    """Return fingerprint inputs. Catalog content stays outside legacy FTS."""
+    """Validate authored records and populate the caller's SQLite knowledge table.
+
+    Return source/configuration fingerprint entries and store resolved locators
+    and current hashes only in generated catalog bodies. Resolve evidence,
+    supersession and optional CVar links, preserving historical pins. With no
+    records engineering mode needs no taxonomy. Raise on invalid records or
+    links; the caller owns transaction rollback and publication.
+    """
     db.execute("CREATE TABLE knowledge(id TEXT PRIMARY KEY, path TEXT, sha256 TEXT, body TEXT)")
     sources = {}
     references = {}
     records = {}
 
     def index_source(path, sha, size, role):
+        """Register a current input hash, byte size and role in the catalog fingerprint map."""
         sources[path] = {"path": path, "sha256": sha, "bytes": size, "role": role}
 
     def resolve(ref, *, pinned):
+        """Inspect a reference, register its source and add generated current hash/line fields."""
         sha, size, line = inspect_reference(root, ref, pinned=pinned, cache=references)
         index_source(ref["path"], sha, size, "citation")
         ref.update(build_sha256=sha, line=line)
@@ -228,6 +277,7 @@ def build_catalog(root, db, indexed_sources, *, record_paths=None):
                ("taxonomy", TAXONOMY, sha, json.dumps(taxonomy)))
 
     def facet(value):
+        """Validate an independent taxonomy facet entry with exactly an id and label."""
         fields(value, ("id", "label"))
         slug(value["id"])
         string(value["label"])
@@ -262,6 +312,7 @@ def build_catalog(root, db, indexed_sources, *, record_paths=None):
                         "invalid capability validation")
 
                 def link(item):
+                    """Validate a capability evidence link and its support, contradiction or context role."""
                     fields(item, ("id", "role"))
                     string(item["id"])
                     require(item["role"] in ("support", "contradiction", "context"), "invalid evidence role")
@@ -313,13 +364,25 @@ def build_catalog(root, db, indexed_sources, *, record_paths=None):
 
 
 class SourceCheck:
+    """Verify selected sources within one query's shared byte budget.
+
+    Cache each path's current hash/status and track emitted locators for packet
+    deduplication. This is selected-source verification, not whole-index coverage.
+    """
     def __init__(self, root):
+        """Initialize a query-local read budget, path cache and emitted-locator set for root."""
         self.root = root
         self.remaining = READ_LIMIT
         self.seen = {}
         self.locators = set()
 
     def status(self, path, expected):
+        """Return verified, changed, missing or unverified relative to an expected byte hash.
+
+        Read each safe path at most once per instance and debit actual bytes from the
+        shared budget. Missing/unreadable/oversized or unstable files produce explicit
+        statuses; cached hashes can be compared against different expectations.
+        """
         if path not in self.seen:
             try:
                 result = read_text(workspace_path(self.root, path), self.remaining)
@@ -340,12 +403,18 @@ class SourceCheck:
         return status
 
     def locator(self, ref, *, problems_only=False):
+        """Return a verified navigation locator or review notice and register it for deduplication."""
         locator = self.source_status(ref, problems_only=problems_only)
         if locator is not None:
             self.locators.add(locator)
         return locator
 
     def source_status(self, ref, *, problems_only):
+        """Format source freshness, unresolved-anchor or historical-pin status for a reference.
+
+        Return None for a verified reference only in problems_only mode. A changed
+        historical pin retains navigation but explicitly requires claim review.
+        """
         path = ref["path"]
         state = self.status(path, ref["build_sha256"])
         if state != "verified":
@@ -359,16 +428,23 @@ class SourceCheck:
 
 
 def words(value):
+    """Return case-folded Unicode alphanumeric tokens, treating underscores as separators."""
     return re.findall(r"[^\W_]+", value.casefold())
 
 
 def objective_terms(target):
+    """Return all contiguous one-, two- and three-token phrases in an objective."""
     tokens = words(target)
     return {" ".join(tokens[start:start + size])
             for size in (1, 2, 3) for start in range(len(tokens) - size + 1)}
 
 
 def match(query, record):
+    """Return a deterministic match rank/reason for an exact ID or title/alias phrase.
+
+    Prefer exact IDs, then multiword phrases, then adjacent sufficiently long
+    terms. Return None on a miss; summaries and arbitrary source text are not searched.
+    """
     if query.strip().casefold() == record["id"]:
         return 0, "exact ID"
     query_words = words(query)
@@ -387,6 +463,11 @@ def match(query, record):
 
 
 def candidates(target, rows):
+    """Return sorted ranked record matches, including permitted capability evidence matches.
+
+    Skip taxonomy. Linked evidence contributes exact-ID matches or explicit
+    aliases; ties prefer direct matches. This is lexical discovery, not inference.
+    """
     matches = []
     for key, (_, _, item) in rows.items():
         if key == "taxonomy":
@@ -408,6 +489,7 @@ def candidates(target, rows):
 
 
 def capped_output(blocks):
+    """Fit complete report blocks under OUTPUT_LIMIT bytes with coverage and omission notices."""
     lines = [COVERAGE]
     size = len((COVERAGE + "\n").encode("utf-8"))
     notice = "Some entries omitted to fit the 2,500-byte limit."
@@ -426,11 +508,17 @@ def capped_output(blocks):
 
 
 def packet_output(blocks, budget, excluded, locators):
-    """Fit complete entries, reserving space for notices and final newlines."""
+    """Fit complete packet entries in the UTF-8 byte budget with reserved notices.
+
+    Deduplicate previously included source locators while preserving complete
+    entries; report exclusions/omissions and account for final output newlines.
+    """
     def notices(omitted):
+        """Format exclusion and omission counts for the packet footer."""
         return f"Excluded IDs: {len(excluded)}. Entries omitted for budget: {omitted}."
 
     def size(line):
+        """Count a line plus its trailing newline in UTF-8 bytes."""
         return len((line + "\n").encode("utf-8"))
 
     space = budget - size(COVERAGE) - size(notices(len(blocks)))
@@ -450,6 +538,14 @@ def packet_output(blocks, budget, excluded, locators):
 
 
 def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), target_build=None):
+    """Render goal, show, history or context results from the generated catalog.
+
+    Use query-local selected-source checks, explicit evidence/history status and
+    bounded output; context also supports exclusions and a byte budget. Optional
+    legacy routes can suggest CVar/subsystem/metadata leads on a curated miss.
+    Target-build matching is literal applicability information, not compatibility.
+    Raise if the catalog table is absent; do not rebuild or mutate authored inputs.
+    """
     if not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'knowledge'").fetchone():
         raise ValueError("Build the context index to enable catalog retrieval.")
     rows = {key: (path, sha, json.loads(body))
@@ -465,17 +561,20 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
                   for link in item.get("supersedes", [])}
 
     def record_status(key):
+        """Return a catalog-input freshness warning for key, or None when its bytes verify."""
         path, sha, _ = rows[key]
         state = check.status(path, sha)
         return None if state == "verified" else f"{key}: Catalog input {state} [{path}]. {REBUILD}"
 
     def allowed(key):
+        """Test packet exclusions and remember explicitly excluded record IDs for notices."""
         if key in exclude:
             excluded.add(key)
             return False
         return True
 
     def related(item):
+        """Return direct capability or finding evidence IDs, or an empty list for other records."""
         kind = record_type(item["id"])
         if kind == "capability":
             return [link["id"] for link in item["evidence"]]
@@ -484,6 +583,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
         return []
 
     def history_status(key):
+        """Describe supersession while checking successor freshness and respecting excluded IDs."""
         if key not in superseded:
             return None
         successor, reason = superseded[key]
@@ -495,6 +595,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
         return f"Historical record superseded by {successor}. Reason: {reason}"
 
     def evidence_details(key):
+        """Render an observation with source locators, history and source-review warnings."""
         stale = record_status(key)
         if stale:
             return [stale]
@@ -510,13 +611,20 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
         return details
 
     def source_problems(item):
+        """Return review notices for an observation or experiment original-source reference list."""
         refs = item.get("sources", item.get("originals", []))
         return [problem for ref in refs if (problem := check.locator(ref, problems_only=True))]
 
     def current_evidence(key):
+        """Test that evidence is unsuperseded and its record and original references verify."""
         return key not in superseded and not record_status(key) and not source_problems(rows[key][2])
 
     def conflict_details(item):
+        """Report current opposing experiments with matching research scope and condition sets.
+
+        Compare only non-inconclusive outcomes; preserve uncertainty for unknown
+        build/target and avoid exposing excluded conflict IDs.
+        """
         kind = record_type(item["id"])
         if kind == "experiment":
             outcome = item["outcome"]
@@ -541,6 +649,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
         return [f"{label}: {', '.join(visible)}." if visible else f"{label}."]
 
     def build_details(item):
+        """Format recorded target/build and optional literal target-build applicability."""
         build = item["build"]
         status = f"Target: {item['target'] or 'unknown'}. Recorded build: {build or 'unknown'}."
         if target_build is not None:
@@ -553,6 +662,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
         return status
 
     def research_details(key, *, full):
+        """Render scoped research/history details with evidence checks and optional procedures/routes."""
         stale = record_status(key)
         if stale:
             return [stale]
@@ -607,6 +717,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
         return lines
 
     def capability_details(item, *, full):
+        """Render taxonomy, validation, linked evidence and implementation routes for a capability."""
         key = item["id"]
         stale = record_status(key)
         if stale:
@@ -642,6 +753,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
         return lines
 
     def cvar_details(item):
+        """Delegate exact CVar rendering to the domain adapter after enforcing its profile."""
         if "cvars" not in item:
             return []
         require(legacy_profile(), "capability field 'cvars' requires the stalker2 profile")
@@ -649,6 +761,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
         return domain_details(item, db, check)
 
     def packet(blocks):
+        """Remove blocks containing excluded IDs, then fit entries and deduplicated locators to the budget."""
         visible = []
         for lines in blocks:
             block = "\n".join(lines)
@@ -660,6 +773,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
         return packet_output(visible, budget, excluded, check.locators)
 
     def primary_details(key):
+        """Render a compact primary record with its first permitted evidence or question route."""
         item = rows[key][2]
         kind = record_type(key)
         if kind == "capability":
@@ -685,6 +799,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
         return lines
 
     def next_steps(key):
+        """Return question checks or capability CVar/implementation follow-ups for a packet."""
         item = rows[key][2]
         if record_type(key) == "question":
             return [f"Next check for {key}: {item['next_check']}",
@@ -695,6 +810,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
         return lines
 
     def history_and_packets(matches, no_match):
+        """Expand ranked direct/linked research into bounded history reports or context packets."""
         direct = {}
         linked = {}
         stale_matches = {}

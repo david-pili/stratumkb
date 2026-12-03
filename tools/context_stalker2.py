@@ -2,7 +2,8 @@
 
 The engineering workflow does not discover these inputs or register these commands.
 Domain algorithms live in context_metadata, context_subsystem and
-context_research_routes; this module supplies their shared workspace defaults.
+context_research_routes; this module supplies their shared workspace defaults
+and implements historical CVar cache indexing, validation and rendering.
 """
 
 import collections
@@ -22,6 +23,7 @@ SOURCE_FILES = tuple('projects/FSRControlPanel/source/FSRControlPanel/Scripts/' 
 
 
 def unescape(value):
+    """Decode literal tab, newline, carriage-return and backslash escapes in cache cells."""
     return re.sub(r'\\([trn\\])', lambda match: {
         't': '\t', 'r': '\r', 'n': '\n', '\\': '\\',
     }[match[1]], value)
@@ -40,10 +42,12 @@ def cache_rows(lines, *, wanted=None):
 
 
 def create_cvar_table(db):
+    """Create the optional exact-name CVar table on the supplied SQLite connection."""
     db.execute('CREATE TABLE cvars(name TEXT PRIMARY KEY, origin TEXT, value TEXT, help TEXT, path TEXT, line INTEGER)')
 
 
 def index_cvars(db, lines):
+    """Insert decoded cache rows into CVar and search tables; return the row count. Malformed rows raise ValueError."""
     count = 0
     for name, origin, value, help_text, number in cache_rows(lines):
         db.execute('INSERT INTO cvars VALUES(?,?,?,?,?,?)',
@@ -56,12 +60,14 @@ def index_cvars(db, lines):
 
 
 def cvar_prefixes(db):
+    """Return a TSV of top-level CVar prefixes ranked by frequency in the indexed cache."""
     counts = collections.Counter(name.split('.')[0] for name, in
                                  db.execute('SELECT name FROM cvars ORDER BY line'))
     return 'Prefix\tCount\n' + ''.join(f'{key}\t{count}\n' for key, count in counts.most_common())
 
 
 def cvar_names(record):
+    """Return a record's exact CVar names after validating strings and uniqueness; raise ValueError on invalid names."""
     names = record['cvars']
     knowledge.sequence(names, knowledge.string)
     knowledge.require(len(set(names)) == len(names), 'duplicate exact CVar name')
@@ -69,6 +75,7 @@ def cvar_names(record):
 
 
 def validate_cvars(record, db, indexed_sources):
+    """Validate exact cached names and attach indexed source hashes to the record; raise ValueError for unknown names."""
     record['cvar_sources'] = {}
     for name in cvar_names(record):
         row = db.execute('SELECT path FROM cvars WHERE name = ?', (name,)).fetchone()
@@ -100,6 +107,7 @@ def author_cvars(root, db, paths):
 
 
 def cvar_details(item, db, check):
+    """Render curated historical CVar mappings with source checks and locators, without claiming live values."""
     lines = []
     for name in item['cvars']:
         origin, value, help_text, path, line = db.execute(
@@ -122,6 +130,12 @@ def cvar_details(item, db, check):
 
 
 def files(root):
+    """Return selected legacy documentation, mod sources and the CVar cache by logical path.
+
+    Use a separate mod root, skip unsupported/archive inputs and omit bundled docs
+    identical to canonical copies. This optional corpus discovery is not used by
+    the engineering profile and does not restore unavailable local resources.
+    """
     mods = mod_root(root)
     found = {}
     for folder in ['reference/ue4ss/docs', 'projects/FSRControlPanel', 'profiles/graphics', 'benchmarks/reports', 'reference/ue4ss/distributions/dev-4.0.0', 'reference/ue4ss/dev-runtime.md', 'reference/ue4ss/agent-guide']:
@@ -144,6 +158,7 @@ def files(root):
 
 
 def add_commands(sp):
+    """Register optional CVar, subsystem and metadata CLI commands and their bounded argument choices."""
     from context_subsystem import ROLES
 
     sp.add_parser('metadata-build'); sp.add_parser('metadata-check')
@@ -167,7 +182,13 @@ def add_commands(sp):
 def objective_concepts(terms):
     # Require combinations of independent concepts before routing a paraphrase.
     # A shared noun or the verb "reduce" is insufficient.
+    """Return scoped capability matches, a CVar selector or an ambiguity message.
+
+    Use explicit combinations of supplied token/phrase terms for known objectives.
+    Do not infer general semantics; multiple detected intents require clarification.
+    """
     def has(*aliases):
+        """Return whether the supplied objective terms contain any exact alias phrase."""
         return not terms.isdisjoint(aliases)
 
     foliage = has("foliage", "vegetation", "plant", "plants", "bush", "bushes", "shrub",
@@ -239,7 +260,12 @@ def objective_concepts(terms):
 
 
 def candidate_references(root, db, check, selector):
-    """Probe scoped CVar titles in the existing FTS generation."""
+    """Return bounded candidate CVar reference blocks from a verified FTS generation.
+
+    Charge manifest reads to the supplied SourceCheck budget and verify selected
+    original sources before exposing historical cache excerpts. Return notices
+    for unverifiable generations or absent hits; live behavior remains unknown.
+    """
     try:
         result = read_text(root / "context/sources.json", check.remaining)
     except OSError:

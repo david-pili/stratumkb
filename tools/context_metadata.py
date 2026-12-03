@@ -19,14 +19,17 @@ LIMIT = 2500
 
 
 def canonical(value):
+    """Serialize a JSON value deterministically with sorted keys and compact Unicode-preserving output."""
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
 
 
 def digest(raw):
+    """Return the lowercase SHA-256 identity of projection or marker bytes."""
     return hashlib.sha256(raw).hexdigest()
 
 
 def file_digest(path):
+    """Stream a file in 1 MiB blocks and return its original-byte SHA-256 identity."""
     h = hashlib.sha256()
     with path.open('rb') as stream:
         for block in iter(lambda: stream.read(1024 * 1024), b''):
@@ -35,18 +38,25 @@ def file_digest(path):
 
 
 class JSONStream:
-    """Incremental raw decoder; retains one record, not the objects/artifacts container."""
+    """Incrementally decode a text JSON stream while retaining one value and unread tail.
+
+    Containers selected by container_records are iterated record by record; a
+    single large value can still require a correspondingly large in-memory buffer.
+    """
     def __init__(self, stream):
+        """Initialize a text stream, empty buffer and standard-library raw JSON decoder."""
         self.stream, self.buffer, self.pos, self.eof = stream, '', 0, False
         self.decoder = json.JSONDecoder()
 
     def fill(self, amount=65536):
+        """Discard the consumed prefix, append up to amount characters and update EOF state."""
         tail = self.stream.read(amount)
         self.buffer = self.buffer[self.pos:] + tail
         self.pos = 0
         self.eof = not tail
 
     def peek(self):
+        """Skip whitespace and refill as needed; return the next character or an empty string at EOF."""
         while True:
             while self.pos < len(self.buffer) and self.buffer[self.pos].isspace():
                 self.pos += 1
@@ -57,11 +67,17 @@ class JSONStream:
             self.fill()
 
     def expect(self, char):
+        """Consume one expected non-whitespace character or raise ValueError for malformed input."""
         if self.peek() != char:
             raise ValueError('Malformed JSON; expected ' + char)
         self.pos += 1
 
     def value(self):
+        """Decode the next JSON value, refilling geometrically until complete.
+
+        Delay accepting a number at a buffer boundary; raise ValueError if EOF leaves
+        malformed or incomplete JSON. The returned value is materialized in memory.
+        """
         self.peek()
         while True:
             try:
@@ -80,7 +96,12 @@ class JSONStream:
 
 
 def container_records(path, target, array=False):
-    """Yield one selected root container's records; validate the entire document."""
+    """Yield (key, value) pairs from a named root-object container in a JSON file.
+
+    Use None keys for array elements when array=True. Validate root keys, syntax,
+    container presence and trailing content when the iterator is fully exhausted;
+    partial iteration does not establish whole-document validity.
+    """
     with path.open(encoding='utf-8') as stream:
         reader = JSONStream(stream)
         reader.expect('{')
@@ -117,6 +138,7 @@ def container_records(path, target, array=False):
 
 
 def safe_path(root, relative):
+    """Resolve an artifact path within root or raise ValueError on a resolved escape."""
     path = (root / relative).resolve()
     if not path.is_relative_to(root.resolve()):
         raise ValueError('Artifact outside workspace')
@@ -124,6 +146,12 @@ def safe_path(root, relative):
 
 
 def selected(root):
+    """Return validated manifest associations for supported legacy JMAP/UObject captures.
+
+    Require all three configured JMAP captures; expose absent object dumps later
+    as coverage gaps. Reject duplicate/mismatched/unknown associations and selected
+    files without manifest entries. Alternative consolidation layouts are unsupported.
+    """
     records = []
     for _, entry in container_records(root / MANIFEST, 'artifacts', array=True):
         if not isinstance(entry, dict):
@@ -152,6 +180,7 @@ def selected(root):
 
 
 def category(path, record):
+    """Classify a source object by recorded type/path, preserving unknowns and default-object distinctions."""
     kind = record.get('type')
     if re.split(r'[.:/]', path)[-1].startswith('Default__'):
         return 'default-object'
@@ -175,6 +204,11 @@ def category(path, record):
 
 
 def jmap_records(path):
+    """Yield JMAP object paths, definition values and escaped JSON-pointer locators.
+
+    Reject malformed/duplicate object paths and malformed ordered properties.
+    Source-visible definitions do not establish runtime availability or behavior.
+    """
     seen = set()
     for key, value in container_records(path, 'objects'):
         if not isinstance(key, str) or not isinstance(value, dict) or not isinstance(value.get('type'), str):
@@ -193,6 +227,12 @@ FIELD = re.compile(rb'\[([^:\]]+): ([^\]]*)\]')
 
 
 def object_record(raw, line, enum_owner=None):
+    """Parse one original UObject byte line into an observation dictionary.
+
+    Preserve addressless properties and enum entries with explicit unresolved
+    identity/context; enum_owner associates addressless enum values. Raise ValueError
+    with the source line for unsupported formatting.
+    """
     enum_entry = re.fullmatch(rb'\[0+\] (\S+) ((?:\[[^\]]*\]\s*)+)\r?\n?', raw)
     if enum_entry and b'[v: ' in enum_entry[2]:
         return {'address': None, 'type': 'EnumEntry', 'path': enum_entry[1].decode(),
@@ -213,6 +253,7 @@ def object_record(raw, line, enum_owner=None):
 
 
 def object_records(path):
+    """Yield UObject observations with original line/byte spans and capture-local enum-owner context."""
     offset = 0
     enum_owner = None
     with path.open('rb') as stream:
@@ -230,6 +271,11 @@ def object_records(path):
 
 
 def identity(path, record, capture, source):
+    """Return a qualified definition ID or a capture-scoped observation ID.
+
+    Use address or recorded line for UObject/unknown/asset/default-object identity;
+    raise ValueError when no capture-local identity is available.
+    """
     kind = category(path, record)
     if source == 'uobject' or kind in ('unknown', 'asset', 'default-object'):
         address = record.get('address')
@@ -242,6 +288,7 @@ def identity(path, record, capture, source):
 
 
 def validate_inputs(root, entries):
+    """Verify original artifact sizes and SHA-256 identities against selected manifest entries."""
     for entry in entries:
         path = safe_path(root, entry['path'])
         if path.stat().st_size != entry['size'] or file_digest(path) != entry['sha256']:
@@ -249,6 +296,7 @@ def validate_inputs(root, entries):
 
 
 def logical_projection(db):
+    """Hash deterministically ordered definition/observation, address and membership projection rows."""
     logical = hashlib.sha256()
     for sql in (
         'SELECT id,capture,source,digest,artifact,locator FROM records ORDER BY id,capture,source',
@@ -261,6 +309,14 @@ def logical_projection(db):
 
 
 def build(root):
+    """Build and publish an independent metadata generation from selected original artifacts.
+
+    Acquire a nonblocking flock, verify originals before/after extraction, preserve
+    property variants and capture-local addresses, then check SQLite integrity.
+    Publish an immutable generation and atomically replace its pointer; return its
+    marker. Reject concurrent builders, changing inputs and duplicate identities.
+    This requires the supported legacy corpus, not a running game.
+    """
     out = root / 'context'
     out.mkdir(exist_ok=True)
     lock = out / '.metadata-build.lock'
@@ -363,6 +419,11 @@ def build(root):
 
 @contextlib.contextmanager
 def snapshot(root):
+    """Yield a read-only (SQLite connection, marker) for the selected metadata generation.
+
+    Check adapter version and pointer/database coupling; close the connection on
+    exit. This does not deep-hash originals or verify every projected payload.
+    """
     pointer = root / 'context/metadata-current.json'
     if not pointer.exists():
         raise ValueError('Run: python3 tools/context_index.py metadata-build')
@@ -384,6 +445,12 @@ def snapshot(root):
 
 
 def check(root):
+    """Deep-check metadata manifest associations, original hashes and projection integrity.
+
+    Verify logical rows, payload digests and SQLite integrity and return the marker.
+    Raise ValueError on drift; no runtime behavior or installed-build compatibility
+    is established by this verification.
+    """
     with snapshot(root) as (db, marker):
         entries = selected(root)
         previous = [{k:v for k,v in e.items() if k != 'mtime_ns'} for e in marker['inputs']]
@@ -401,6 +468,7 @@ def check(root):
 
 
 def status(root, marker):
+    """Return manifest/input paths whose recorded sizes or mtimes drift; do not hash original bytes."""
     drift = []
     try:
         stat = (root / MANIFEST).stat()
@@ -419,6 +487,7 @@ def status(root, marker):
 
 
 def header(marker, drift, deep=False):
+    """Format coverage, verification scope, missing-input and drift caveats for a metadata report."""
     return (('Indexed snapshot; explicit original verification scope below. ' if deep else 'Indexed snapshot; original bytes unchecked this query. ') + 'Corpus coverage unchecked.\n'
             f'Full verification identity: {digest((canonical(marker) + chr(10)).encode())}\n'
             'Historical build association unverified; behavior unknown. Loaded observations are incomplete.\n'
@@ -427,12 +496,20 @@ def header(marker, drift, deep=False):
 
 
 def checked_payload(row):
+    """Decode a projection payload after verifying its recorded checksum, or raise ValueError."""
     if digest(row['payload'].encode()) != row['digest']:
         raise ValueError('Projection record checksum mismatch')
     return json.loads(row['payload'])
 
 
 def search(root, query, capture=None, lane='definition', kind=None, class_name=None):
+    """Return bounded ranked metadata-name matches in the definition or instance lane.
+
+    Filter capture/kind and optional instance class membership; prefer exact
+    qualified/short names over broader token matches. Report stat drift without
+    deep-hashing originals. Class membership requires the instance lane and is
+    capture-local address association, not a dependency or execution edge.
+    """
     tokens = re.findall(r'[a-z0-9]+', re.sub(r'([a-z])([A-Z])', r'\1 \2', query).lower())
     if not tokens and not class_name:
         raise ValueError('Enter a symbol or path')
@@ -462,6 +539,7 @@ def search(root, query, capture=None, lane='definition', kind=None, class_name=N
             if len(token) < 3:
                 sql += ' AND lower(path) LIKE ?'; params.append('%' + token + '%')
         def rank(path):
+            """Rank qualified/short exact names ahead of short-name token-prefix and remaining matches."""
             short = re.split(r'[.:/]', path)[-1]
             words = re.findall(r'[a-z0-9]+', re.sub(r'([a-z])([A-Z])', r'\1 \2', short).lower())
             return 0 if path.casefold() == query.casefold() else 1 if short.casefold() == query.casefold() else 2 if all(any(w.startswith(t) for w in words) for t in tokens) else 3
@@ -483,7 +561,13 @@ def search(root, query, capture=None, lane='definition', kind=None, class_name=N
 
 
 def code_links(root, identifier, capture=None):
-    """Navigate an indexed metadata identity to exact production Lua literals."""
+    """Navigate one captured metadata ID to selected exact Lua literal references.
+
+    Require capture disambiguation and refuse source routes on metadata stat drift.
+    Distinguish related Default__ literals from class paths; verify selected Lua
+    hashes through the literal-reference helper. Return bounded static leads,
+    not proof of execution, object availability or runtime behavior.
+    """
     from context_code_refs import references
 
     with snapshot(root) as (db, marker):
@@ -537,6 +621,15 @@ def code_links(root, identifier, capture=None):
 
 
 def detail(root, identifier, capture=None, offset=0, resolve=False):
+    """Return a checksummed metadata record page and capture-local address resolutions.
+
+    Offset is a character position in canonical JSON. Require capture selection
+    for variants; with resolve=True additionally hash the original artifact,
+    independently extract the selected original and compare its projection digest.
+    Otherwise use recorded projection plus stat drift checks and withhold stale
+    locators. Raise on invalid offsets, identities, checksums or original mismatch;
+    deep resolution still proves captured bytes rather than live behavior.
+    """
     if offset < 0:
         raise ValueError('Offset must be nonnegative')
     with snapshot(root) as (db, marker):

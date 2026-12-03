@@ -21,6 +21,11 @@ RUNTIME_TOOLS = (
 
 
 def commit_fixture(repo):
+    """Initialize and commit a synthetic Git repository at repo.
+
+    Use local command-scoped demo identity and disable commit signing. Run Git
+    with check=True so failures raise CalledProcessError; no remote is configured.
+    """
     subprocess.run(['git', 'init', '--quiet', '--initial-branch=main', '--template='], cwd=repo, check=True)
     subprocess.run(['git', 'add', '--', '.'], cwd=repo, check=True)
     subprocess.run(['git', '-c', 'user.name=StratumKB Demo', '-c', 'user.email=demo@example.invalid',
@@ -29,6 +34,13 @@ def commit_fixture(repo):
 
 
 def create(destination):
+    """Create a fresh synthetic source/knowledge demo at destination.
+
+    Stage fixtures and selected runtime tools, commit both input repositories,
+    then build/check the engineering index with an isolated source environment.
+    Publish by renaming the staged directory and return the resolved destination.
+    Reject an existing destination; failed staging is cleaned automatically.
+    """
     destination = destination.resolve()
     if destination.exists():
         raise ValueError(f'Destination already exists: {destination}')
@@ -57,6 +69,10 @@ def create(destination):
 
 
 def main():
+    """Create the requested demo and print shell commands for using its checkouts.
+
+    Exit nonzero on invalid destinations, I/O errors or failed Git/index commands.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('destination', type=Path)
     args = parser.parse_args()

@@ -10,6 +10,12 @@ PROFILE_VARIABLE = 'STRATUMKB_PROFILE'
 
 
 def legacy_profile():
+    """Return whether environment selection enables the optional STALKER 2 profile.
+
+    An explicit STRATUMKB_PROFILE takes precedence and must be engineering or
+    stalker2. Otherwise a legacy mod root selects it only without a source root.
+    Raise ValueError for an unsupported explicit profile; do not inspect roots.
+    """
     profile = os.environ.get(PROFILE_VARIABLE)
     if profile is not None:
         if profile not in {'engineering', 'stalker2'}:
@@ -19,6 +25,12 @@ def legacy_profile():
 
 
 def checkout_environment(source, *, legacy=False):
+    """Return a subprocess environment with isolated workspace/profile selection.
+
+    Copy the current environment, remove inherited root/profile settings, set the
+    requested profile and optional source root, and disable Python bytecode writes.
+    The source path is stringified, not validated; the caller owns its layout.
+    """
     env = {name: value for name, value in os.environ.items()
            if name not in (MOD_ROOT_VARIABLE, SOURCE_ROOT_VARIABLE, PROFILE_VARIABLE)}
     env[PROFILE_VARIABLE] = 'stalker2' if legacy else 'engineering'
@@ -29,14 +41,22 @@ def checkout_environment(source, *, legacy=False):
 
 
 def is_mod_path(value):
+    """Return whether the first logical path component names a legacy mod directory."""
     return value.partition('/')[0] in MOD_DIRECTORIES
 
 
 def is_external_path(value):
+    """Return whether a logical path belongs to a separate source or active legacy mod checkout."""
     return value.partition('/')[0] == 'source' or (legacy_profile() and is_mod_path(value))
 
 
 def source_root(knowledge_root):
+    """Resolve the configured absolute source root outside the knowledge checkout.
+
+    Require an existing directory with neither root containing the other. Raise
+    ValueError with setup guidance for missing, relative, invalid or overlapping
+    roots; no files are created.
+    """
     configured = os.environ.get(SOURCE_ROOT_VARIABLE)
     guidance = f'Set {SOURCE_ROOT_VARIABLE} to the absolute path of the source checkout.'
     if not configured or not Path(configured).is_absolute():
@@ -52,6 +72,11 @@ def source_root(knowledge_root):
 
 
 def mod_root(knowledge_root):
+    """Resolve the absolute legacy mod root and validate its projects directory.
+
+    Reject overlap with the knowledge checkout, a missing projects directory or
+    its resolved escape from the mod root. Raise ValueError with setup guidance.
+    """
     configured = os.environ.get(MOD_ROOT_VARIABLE)
     guidance = f'Set {MOD_ROOT_VARIABLE} to the absolute path of the stalker2-mods checkout.'
     if not configured or not Path(configured).is_absolute():
@@ -69,6 +94,13 @@ def mod_root(knowledge_root):
 
 
 def workspace_path(root, value):
+    """Resolve a portable logical path inside its owning checkout.
+
+    The source/ prefix selects the external source root; active legacy mod paths
+    select the mod root; all others use root. Reject empty, noncanonical, absolute,
+    backslash or traversal paths and resolved symlink escapes with ValueError.
+    The returned path need not exist; this does not verify content or freshness.
+    """
     if not isinstance(value, str) or not value or '\\' in value:
         raise ValueError('invalid workspace-relative path')
     relative = Path(value)

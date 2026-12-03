@@ -28,10 +28,12 @@ LEGACY_GENERATED = GENERATED | {'context/cvar-prefixes.tsv'}
 
 
 def run(args, *, cwd=None, env=None, **kwargs):
+    """Run a subprocess with check=True and return CompletedProcess; propagate command failures."""
     return subprocess.run(args, cwd=cwd, env=env, check=True, **kwargs)
 
 
 def relative(value):
+    """Validate a canonical relative snapshot path excluding traversal and sensitive Git/agent directories."""
     path = PurePosixPath(value)
     if (not path.parts or path.is_absolute() or path.as_posix() != value
             or any(part in {'.git', '.repo.git', '.codex', '.aws', '..'} for part in path.parts)):
@@ -40,6 +42,7 @@ def relative(value):
 
 
 def file_entry(path):
+    """Return mode and streamed SHA-256 identity for a regular file; reject other file types."""
     mode = path.lstat().st_mode
     if not stat.S_ISREG(mode):
         raise ValueError(f'Expected a regular file: {path}')
@@ -49,6 +52,7 @@ def file_entry(path):
 
 
 def checkout_layout(workspace):
+    """Identify a supported knowledge/source directory layout, rejecting symlink roots or extra entries."""
     if workspace.is_symlink() or not workspace.is_dir():
         raise ValueError(f'Expected a workspace directory: {workspace}')
     names = {path.name for path in workspace.iterdir()}
@@ -59,6 +63,7 @@ def checkout_layout(workspace):
 
 
 def inventory(workspace):
+    """Return regular-file fingerprints for a supported workspace, rejecting symlinks and unsafe paths."""
     checkout_layout(workspace)
     entries = {}
     for path in sorted(workspace.rglob('*')):
@@ -70,11 +75,13 @@ def inventory(workspace):
 
 
 def digest(payload):
+    """Return the SHA-256 of a JSON payload serialized with sorted keys and compact separators."""
     encoded = json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()
     return hashlib.sha256(encoded).hexdigest()
 
 
 def write_manifest(stage, fields):
+    """Inventory a staged workspace, write its content-addressed manifest and return the snapshot/trial ID."""
     payload = {'schema': 1, **fields, 'files': inventory(stage / 'workspace')}
     manifest = {**payload, 'id': digest(payload)}
     (stage / MANIFEST).write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
@@ -82,6 +89,11 @@ def write_manifest(stage, fields):
 
 
 def verify(directory):
+    """Verify manifest identity and exact current workspace inventory, returning the manifest.
+
+    Raise ValueError on identity/content changes. Byte equality does not establish
+    semantic equivalence, agent isolation or successful engineering outcomes.
+    """
     manifest = json.loads((directory / MANIFEST).read_text(encoding='utf-8'))
     payload = {key: value for key, value in manifest.items() if key != 'id'}
     if manifest.get('schema') != 1 or digest(payload) != manifest.get('id'):
@@ -92,10 +104,16 @@ def verify(directory):
 
 
 def differences(before, after):
+    """Return paths added, removed or changed between two fingerprint mappings."""
     return {path for path in before.keys() | after.keys() if before.get(path) != after.get(path)}
 
 
 def export(repo, revision, target):
+    """Export a committed Git revision into a new target directory and return its commit ID.
+
+    Validate archive members and allow only regular files/directories. Uncommitted
+    working-tree changes and ignored originals are excluded; Git/I/O errors propagate.
+    """
     commit = run(['git', 'rev-parse', '--verify', '--end-of-options', revision + '^{commit}'],
                  cwd=repo, stdout=subprocess.PIPE, text=True).stdout.strip()
     target.mkdir()
@@ -112,6 +130,12 @@ def export(repo, revision, target):
 
 
 def copy_ignored(repo, target, value):
+    """Copy one explicitly requested ignored original into a staged checkout.
+
+    Require a contained regular non-symlink file, no existing target, and a path
+    outside known generated indexes. Verify source/destination identity around
+    copying; raise ValueError for disallowed paths or a moving input.
+    """
     path = relative(value)
     source = repo / path
     destination = target / path
@@ -128,6 +152,12 @@ def copy_ignored(repo, target, value):
 
 
 def freeze(stage, args):
+    """Export requested committed checkouts and explicit ignored originals into stage.
+
+    Support knowledge-only, separate source and legacy layouts. Return the written
+    snapshot manifest ID; reject source inclusions without a source checkout.
+    The caller stages and publishes the destination.
+    """
     workspace = stage / 'workspace'
     workspace.mkdir()
     knowledge, source = LEGACY_LAYOUT if args.mods else ENGINEERING_LAYOUT
@@ -148,6 +178,13 @@ def freeze(stage, args):
 
 
 def prepare(stage, args):
+    """Create an indexed trial from a verified frozen snapshot and return its ID.
+
+    Copy inputs, optionally apply a patch whose actual changes exactly match the
+    allowlist, then build/check fresh text indexes under an isolated environment.
+    Reject inherited generated indexes and unexpected file changes. This does
+    not launch agents or enforce filesystem isolation between evaluation arms.
+    """
     source = args.snapshot.resolve()
     snapshot = verify(source)
     if snapshot['kind'] != 'snapshot':
@@ -188,6 +225,12 @@ def prepare(stage, args):
 
 
 def publish(args, operation):
+    """Stage a freeze/prepare operation and rename it to a new destination.
+
+    Reject existing destinations and destinations nested in input trees. Clean
+    failed staging and print the resulting ID/path. Publication is a directory
+    rename with an existence check, not the corpus no-replace publication primitive.
+    """
     destination = args.destination.resolve()
     inputs = (tuple(path for path in (args.knowledge, args.mods or args.source) if path is not None)
               if operation is freeze else (args.snapshot,))
@@ -207,6 +250,7 @@ def publish(args, operation):
 
 
 def main():
+    """Dispatch snapshot freeze, prepare or verify and exit nonzero on invalid inputs or failed commands."""
     root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)

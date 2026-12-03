@@ -12,18 +12,21 @@ BUILD = 'builds/unverified-captures'
 PLAN = None
 
 def digest(path):
+    """Stream a file in 1 MiB blocks and return its original-byte SHA-256 identity."""
     h = hashlib.sha256()
     with open(path, 'rb') as f:
         for b in iter(lambda: f.read(1024 * 1024), b''): h.update(b)
     return h.hexdigest()
 
 def safe(m):
+    """Validate a regular-file/directory tar member path and return its PurePosixPath; reject unsafe entries."""
     p = PurePosixPath(m.name)
     if not m.name or m.name.startswith('/') or '\\' in m.name or ':' in m.name or any(x in ('', '.', '..') for x in m.name.split('/')) or not (m.isfile() or m.isdir()):
         raise ValueError('unsafe archive member: ' + repr(m.name))
     return p
 
 def classify(path):
+    """Map known UE4SS archive paths to a category and corpus-relative artifact name; preserve unknowns."""
     p = path.removeprefix('ue4ss/')
     for prefix, category in [('Mods/shared/types/', 'lua-types'), ('CXXHeaderDump/', 'cpp-headers'), ('UHTHeaderDump/', 'uht-headers'), ('UE4SS_SDK/', 'sdk')]:
         if p.startswith(prefix): return category, p[len(prefix):]
@@ -35,6 +38,12 @@ def classify(path):
     return 'other', p
 
 def inspect():
+    """Inventory configured gzip tar archives without extracting them to disk.
+
+    Validate source/capture uniqueness and safe nonduplicate archive members;
+    stream file hashes and return capture provenance, size, timestamp and category
+    records. Missing archives and malformed entries fail instead of fabricating coverage.
+    """
     if len({a for a, _ in SOURCES}) != len(SOURCES):
         raise ValueError('duplicate source archive')
     if len({c for _, c in SOURCES}) != len(SOURCES):
@@ -56,6 +65,12 @@ def inspect():
 
 def allocate(records):
     # The plan orders clean captures before modded/unknown captures.
+    """Assign destinations in-place and return variant conflict counts by category.
+
+    Prefer captures in configured order, deduplicate identical generated headers
+    and type files, retain differing bytes as variants, and keep SDKs/observations
+    capture-specific. Allocation alone does not verify artifact behavior or build identity.
+    """
     kinds = {item['id']: item['condition'] for item in PLAN['captures']} if PLAN else {}
     preferred = {}; variants = {}; conflicts = collections.Counter()
     for r in records:
@@ -79,6 +94,12 @@ def allocate(records):
     return dict(conflicts)
 
 def add_build_evidence(base):
+    """Copy recognized historical Steam evidence and write its scoped identification record.
+
+    Do nothing if the original manifest is absent; reject changed known bytes.
+    User-reported executable identity and capture association remain explicitly
+    unverified. This legacy helper is not used for capture-plan corpora.
+    """
     source = ROOT / 'appmanifest_1643320.acf'
     if not source.is_file():
         return
@@ -96,10 +117,17 @@ def add_build_evidence(base):
     })
 
 def write_json(p, obj):
+    """Create parent directories and write deterministic indented JSON with a final newline."""
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(obj, indent=2, sort_keys=True)+'\n')
 
 def make_manifest(records, conflicts):
+    """Return a corpus provenance manifest from allocated records and conflict counts.
+
+    Use schema v2 for an explicit capture plan, otherwise preserve legacy historical
+    attribution/limitations and matching existing references. Hash original archives;
+    recorded legacy labels are not independently verified installed-build facts.
+    """
     if PLAN is not None:
         return {'schema_version': 2, 'game': 'S.T.A.L.K.E.R. 2: Heart of Chornobyl',
                 'build_identity': PLAN['build_identity'], 'capture_plan': PLAN,
@@ -125,10 +153,12 @@ def make_manifest(records, conflicts):
 
 
 def safe_manifest_path(value):
+    """Require a nonempty canonical relative manifest path without traversal, backslashes or colons."""
     if not isinstance(value, str) or not value or value.startswith('/') or '\\' in value or ':' in value or any(x in ('', '.', '..') for x in value.split('/')):
         raise ValueError('unsafe manifest path: ' + repr(value))
 
 def contained(base, relative):
+    """Return a validated manifest path inside base, rejecting resolved symlink escapes."""
     safe_manifest_path(relative)
     path = base / relative
     if not path.resolve().is_relative_to(base.resolve()):
@@ -136,6 +166,14 @@ def contained(base, relative):
     return path
 
 def verify(base, source_check=True):
+    """Verify corpus originals, archives, provenance and managed-tree completeness.
+
+    By default re-inventory source archives and compare allocation/identity records;
+    source_check=False skips those source-archive comparisons but still validates
+    published content and referenced local evidence. Reject changed hashes, unsafe
+    paths, symlinks, conflicting destinations and unmanaged files. Print counts and
+    return the manifest; this does not verify runtime/build compatibility.
+    """
     m=json.loads((base/'manifest.json').read_text()); paths={}; count=0
     managed = {r['destination'] for r in m['artifacts']} | {a['path'] for a in m['archives']}
     if PLAN is None:
@@ -204,7 +242,11 @@ def verify(base, source_check=True):
     return m
 
 def publish_stage(stage, destination):
-    """Atomically publish without ever replacing an existing destination."""
+    """Publish a staged directory atomically without replacing an existing destination.
+
+    Use Windows rename or Linux renameat2(RENAME_NOREPLACE). Raise on collisions
+    or unsupported primitives/platforms rather than fall back to unsafe overwrite.
+    """
     if os.name == 'nt':
         os.rename(stage, destination)  # Windows rename refuses an existing target.
         return
@@ -221,6 +263,13 @@ def publish_stage(stage, destination):
         raise OSError(error, os.strerror(error), str(destination))
 
 def build(records, conflicts):
+    """Stage, verify and publish configured archives and originals into the corpus.
+
+    Verify equivalent existing corpora without replacement and reject differing
+    ones. Recheck extracted bytes against inventory, preserve historical evidence
+    where applicable and clean temporary staging on success or failure. No archive
+    extraction API is used; missing originals prevent full verification.
+    """
     if DEST.exists():
         old=verify(DEST)
         new=make_manifest(records, conflicts)
@@ -265,6 +314,13 @@ def build(records, conflicts):
         if stage.exists(): shutil.rmtree(stage)
 
 def configure_plan(path, destination):
+    """Validate a capture plan and set PLAN, SOURCES, BUILD and DEST for this process.
+
+    Enforce matching executable declarations, capture order, unique contained
+    archive paths and a separate destination inside the workspace. Unknown
+    executable identity permits one isolated capture; raise ValueError on invalid
+    plans. Configuration does not establish that reported capture identity is true.
+    """
     global PLAN, SOURCES, BUILD, DEST
     plan = json.loads(path.read_text())
     if plan.get('schema_version') != 1:
@@ -307,6 +363,7 @@ def configure_plan(path, destination):
     PLAN, SOURCES, BUILD, DEST = plan, sources, 'builds/' + identity, target
 
 def main():
+    """Dispatch corpus inventory/build/verify with paired optional plan/destination arguments and scoped errors."""
     parser=argparse.ArgumentParser(); parser.add_argument('command',choices=['inventory','build','verify'])
     parser.add_argument('--plan',type=Path,help='JSON capture plan for a separate future corpus')
     parser.add_argument('--destination',type=Path,help='separate workspace destination for the capture plan')

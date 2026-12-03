@@ -1,28 +1,55 @@
-# Unreal Engine modding profile
+# STALKER 2 modding — Agent instructions
 
-This optional profile shows how domain-specific retrieval can extend the engineering workflow. It adds CVar lookup and subsystem discovery, capture metadata, and source routes for known mod code. Its fixed corpus and source defaults come from STALKER 2 and are not a general configuration for other Unreal projects. Supply your own local corpus and mod checkout.
+## Research and implementation
 
-`src/stratumkb/context_unreal_engine.py` owns the profile's corpus defaults, selected Lua files, source discovery, command registration and objective routes. The metadata, code-reference, subsystem and research-route modules implement its domain operations. Engineering workspaces do not register these commands or discover these inputs. The consolidator shares the adapter's corpus destination and retains `--plan` with `--destination` for publishing a separate corpus.
+This workspace maintains STALKER 2 research, game metadata and UE4SS references. The configured mod checkout owns implementation, tests and releases. Follow the applicable mod instructions for implementation work.
 
-Install Stratum in an external virtualenv using the README instructions. Keep the knowledge corpus in its existing data layout, separate from both the installation and mod source checkout. Do not copy runtime tools into it. Then run:
+Choose the first useful action. Read known source locations directly when sufficient. For unfamiliar objectives, retrieve previous research and relevant interfaces before repeating investigations.
 
-```sh
-export STRATUMKB_KNOWLEDGE_ROOT=/absolute/path/to/stalker2-knowledge
-export STRATUMKB_PROFILE=unreal-engine
-export UNREAL_ENGINE_MODS_ROOT=/absolute/path/to/stalker2-mods
-stratum build
-stratum check
-stratum subsystem nanite
-```
+- Run `stratum check` before relying on indexed results. If inputs are stale, review the diagnostics and rebuild when authorized; otherwise inspect originals directly. Reuse a successful check while inputs remain unchanged.
+- Use `stratum goal` or `stratum context` to discover mechanisms, `stratum history` and `stratum show` to recover prior research, and `stratum search` for targeted source and documentation retrieval. See [domain retrieval](context/README.md) for CVar and metadata operations.
+- Follow relevant results to original evidence. Prefer bounded retrieval and targeted reads over entire dumps, inventories or reference collections. A retrieval miss does not establish absence.
+- Extend existing mod mechanisms where appropriate. Verify installed API availability, game-thread requirements and target-build behavior independently of static references. Establish restoration before changing runtime state.
 
-The profile is also selected by `UNREAL_ENGINE_MODS_ROOT` when `STRATUMKB_SOURCE_ROOT` and `STRATUMKB_PROFILE` are unset. Set `STRATUMKB_PROFILE=engineering` to select the general workflow explicitly.
+Keep original identity, capture provenance, target build and runtime behavior distinct. Do not claim in-game validation from captured metadata, static inspection or offline tests.
 
-When upgrading, replace `STRATUMKB_PROFILE=stalker2` and `STALKER2_MODS_ROOT` with the names above, update imports of `context_stalker2` to `context_unreal_engine`, and rebuild the text index. Old profile markers require a rebuild. The old settings are not aliases; a lone obsolete mod root reports a migration error. Corpus paths and historical capture identities are unchanged.
+## Knowledge environment
 
-| Input | Location and verification |
+Stratum is a local knowledge workbench that provides indexed access to project resources and accumulated engineering research.
+
+It provides two complementary sources of information:
+
+- **Indexed resources** — Searchable source code, documentation, captured metadata and reference artifacts.
+- **Authored knowledge** — Previous investigations, capabilities, evidence, experimental results and unresolved questions.
+
+Authored knowledge provides a starting point for research rather than a substitute for original evidence. Records may describe candidate mechanisms, established behavior or unsuccessful approaches under specific conditions.
+
+Stratum supports progressive disclosure. Discover relevant knowledge first, expand individual records as needed and inspect original evidence when necessary.
+
+### Interface overview
+
+| Command | Purpose |
 | --- | --- |
-| Cache and catalog | Supply `reference/cvars/cvar-cache.tsv` and `context/knowledge/taxonomy.json`. The cache uses tab-separated name, origin marker, value, and help. Restore authored records and original references to the paths in the catalog. |
-| Mod source and reference files | Use a separate mod checkout with `projects/`. The profile indexes its established FSRControlPanel, graphics profile, and benchmark roots, plus supported UE4SS reference text. Run `context_index.py check` to verify the indexed files. |
-| Capture metadata | Restore `reference/game-metadata/stalker2/manifest.json` and its declared originals. Run `context_index.py metadata-build` and `context_index.py metadata-check`. The consolidator accepts local archives and capture plans described in its `--help`. |
+| `stratum goal` | Discover mechanisms and research relevant to an engineering objective |
+| `stratum context` | Retrieve a bounded packet of relevant knowledge |
+| `stratum history` | Recover previous investigations and their outcomes |
+| `stratum search` | Search indexed source material and documentation |
+| `stratum show` | Inspect an individual knowledge record |
+| `stratum author` | Preserve and validate reusable research |
+| `stratum check` | Verify index freshness |
 
-New snapshots require an explicit `--tool-wheel PATH`; full trial preparation installs that wheel in an external virtualenv. For a new evaluation using the legacy layout, pass `--mods` to `context_snapshot.py freeze` instead of `--source`. The snapshot tool recognizes previously frozen STALKER 2 snapshots and trial manifests. Cache and capture results describe their input snapshots. Verify installed-build behavior separately.
+Use command-specific `--help` for arguments and additional options. Domain-specific operations are documented in `context/README.md`.
+
+## Knowledge maintenance
+
+Preserve reusable discoveries and unsuccessful investigations when the task permits. Check related records before creating new ones; routine source facts and routine edits need no authored record.
+
+Follow the [research record guide](context/knowledge/README.md). Pin original evidence, preserve uncertainty and review changed citations before repinning. Validate changed records with `stratum author check`, then publish a coherent batch with `stratum build` and `stratum check`. Refresh indexes after covered source changes when authorized. Serialize builds and never edit generated indexes, manifests or hashes manually.
+
+Respect the effective workspace feature policy (`stratum features --json`). When assistance is disabled, use the permitted originals directly. Read-only research does not authorize knowledge edits, index rebuilds, implementation or runtime experiments.
+
+Corpus maintenance requires explicit authorization. See the [corpus guide](reference/game-metadata/stalker2/README.md) for capture identity and maintenance requirements. Corpus hardening remains paused.
+
+## Completion
+
+Run focused checks appropriate to the requested task. Preserve unrelated changes and keep temporary trials separate from canonical evidence. Report findings or changes, supporting evidence, actual validation and remaining uncertainty. If runtime checks are blocked, preserve the next concrete check and restoration requirements in the relevant research record or mod handoff.

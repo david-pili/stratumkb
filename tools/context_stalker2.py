@@ -2,10 +2,13 @@
 
 The engineering workflow does not discover these inputs or register these commands.
 Domain algorithms live in context_metadata, context_subsystem and
-context_research_routes; this module supplies their shared workspace defaults.
+context_research_routes; this module supplies their shared workspace defaults
+and implements historical CVar cache indexing, validation and rendering.
 """
 
+import collections
 import json
+import re
 from pathlib import Path
 
 from context_paths import is_mod_path, mod_root, workspace_path
@@ -17,6 +20,113 @@ CORPUS = 'reference/game-metadata/stalker2'
 CAPTURES = ('clean-menu', 'clean-ingame', 'modded-ingame')
 SOURCE_FILES = tuple('projects/FSRControlPanel/source/FSRControlPanel/Scripts/' + name + '.lua'
                      for name in ('main', 'panel', 'engine', 'fsr_properties', 'rex_properties'))
+
+
+def unescape(value):
+    """Decode literal tab, newline, carriage-return and backslash escapes in cache cells."""
+    return re.sub(r'\\([trn\\])', lambda match: {
+        't': '\t', 'r': '\r', 'n': '\n', '\\': '\\',
+    }[match[1]], value)
+
+
+def cache_rows(lines, *, wanted=None):
+    """Decode full-cache rows, or only selected names for a local author check."""
+    for number, line in enumerate(lines, 1):
+        if not line or line.startswith('#'):
+            continue
+        cells = line.split('\t', 3)
+        if wanted is not None and unescape(cells[0]) not in wanted:
+            continue
+        knowledge.require(len(cells) == 4, f'Malformed cache row {number}')
+        yield (*map(unescape, cells), number)
+
+
+def create_cvar_table(db):
+    """Create the optional exact-name CVar table on the supplied SQLite connection."""
+    db.execute('CREATE TABLE cvars(name TEXT PRIMARY KEY, origin TEXT, value TEXT, help TEXT, path TEXT, line INTEGER)')
+
+
+def index_cvars(db, lines):
+    """Insert decoded cache rows into CVar and search tables; return the row count. Malformed rows raise ValueError."""
+    count = 0
+    for name, origin, value, help_text, number in cache_rows(lines):
+        db.execute('INSERT INTO cvars VALUES(?,?,?,?,?,?)',
+                   (name, origin, value, help_text, CVAR_CACHE, number))
+        db.execute('INSERT INTO search VALUES(?,?,?,?,?)',
+                   ('cvar', name, CVAR_CACHE, number, help_text))
+        count += 1
+    assert db.execute('SELECT count(*) FROM cvars').fetchone()[0] == count
+    return count
+
+
+def cvar_prefixes(db):
+    """Return a TSV of top-level CVar prefixes ranked by frequency in the indexed cache."""
+    counts = collections.Counter(name.split('.')[0] for name, in
+                                 db.execute('SELECT name FROM cvars ORDER BY line'))
+    return 'Prefix\tCount\n' + ''.join(f'{key}\t{count}\n' for key, count in counts.most_common())
+
+
+def cvar_names(record):
+    """Return a record's exact CVar names after validating strings and uniqueness; raise ValueError on invalid names."""
+    names = record['cvars']
+    knowledge.sequence(names, knowledge.string)
+    knowledge.require(len(set(names)) == len(names), 'duplicate exact CVar name')
+    return names
+
+
+def validate_cvars(record, db, indexed_sources):
+    """Validate exact cached names and attach indexed source hashes to the record; raise ValueError for unknown names."""
+    record['cvar_sources'] = {}
+    for name in cvar_names(record):
+        row = db.execute('SELECT path FROM cvars WHERE name = ?', (name,)).fetchone()
+        knowledge.require(row is not None, f'unknown exact CVar name {name}')
+        path = row[0]
+        record['cvar_sources'][path] = indexed_sources[path]['sha256']
+
+
+def author_cvars(root, db, paths):
+    """Prepare only the selected records' CVar dependencies, without publication."""
+    wanted = set()
+    for path in paths:
+        record = json.loads(path.read_text(encoding='utf-8'))
+        if (isinstance(record, dict) and str(record.get('id', '')).startswith('capability:')
+                and 'cvars' in record):
+            try:
+                wanted.update(cvar_names(record))
+            except ValueError as error:
+                raise ValueError(f'{path.relative_to(root)}: {error}') from error
+    create_cvar_table(db)
+    if not wanted:
+        return {}
+    raw = workspace_path(root, CVAR_CACHE).read_bytes()
+    for name, origin, value, help_text, number in cache_rows(
+            raw.decode('utf-8-sig', errors='replace').splitlines(), wanted=wanted):
+        db.execute('INSERT INTO cvars VALUES(?,?,?,?,?,?)',
+                   (name, origin, value, help_text, CVAR_CACHE, number))
+    return {CVAR_CACHE: {'sha256': digest(raw)}}
+
+
+def cvar_details(item, db, check):
+    """Render curated historical CVar mappings with source checks and locators, without claiming live values."""
+    lines = []
+    for name in item['cvars']:
+        origin, value, help_text, path, line = db.execute(
+            'SELECT origin, value, help, path, line FROM cvars WHERE name = ?', (name,)
+        ).fetchone()
+        state = check.status(path, item['cvar_sources'][path])
+        if state != 'verified':
+            lines.append(f'CVar source {state} [{path}]. {REBUILD}')
+            continue
+        locator = f'{path}:{line}'
+        check.locators.add(locator)
+        lines.extend((
+            f"CVar mapping rule: exact name {name} (curated by {item['id']}).",
+            f"Cache snapshot: {value or '(empty)'}. Origin marker: {origin or '(empty)'}. "
+            'Live value and engine access flags are unverified.',
+            f"Documented intent: {help_text or '(no cached help)'}",
+            locator,
+        ))
+    return lines
 
 
 def files(root):

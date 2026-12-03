@@ -14,12 +14,41 @@ class WorkspacePaths(unittest.TestCase):
         for values, expected in (({}, False), ({'STALKER2_MODS_ROOT': '/missing'}, True),
                                  ({'STALKER2_MODS_ROOT': '/missing', 'STRATUMKB_PROFILE': 'engineering'}, False),
                                  ({'STRATUMKB_PROFILE': 'stalker2'}, True),
+                                 ({'STRATUMKB_PROFILE': 'stalker2', 'STRATUMKB_SOURCE_ROOT': '/missing',
+                                   'STALKER2_MODS_ROOT': '/missing'}, True),
                                  ({'STRATUMKB_SOURCE_ROOT': '/missing', 'STALKER2_MODS_ROOT': '/missing'}, False)):
             with self.subTest(values=values), patch.dict(os.environ, values, clear=True):
                 self.assertEqual(legacy_profile(), expected)
         with patch.dict(os.environ, {'STRATUMKB_PROFILE': 'unknown'}, clear=True):
             with self.assertRaisesRegex(ValueError, 'engineering or stalker2'):
                 legacy_profile()
+
+    def test_legacy_paths_remain_scoped_to_the_selected_profile(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            knowledge, mods = base / 'knowledge', base / 'mods'
+            knowledge.mkdir()
+            for folder in ('projects', 'profiles', 'benchmarks'):
+                (knowledge / folder).mkdir()
+                (mods / folder).mkdir(parents=True)
+                (mods / folder / 'sample.txt').write_text('mod evidence\n')
+            (base / 'private.txt').write_text('outside\n')
+            (mods / 'projects/escape.txt').symlink_to(base / 'private.txt')
+            for explicit in (True, False):
+                values = {'STALKER2_MODS_ROOT': str(mods)}
+                if explicit:
+                    values['STRATUMKB_PROFILE'] = 'stalker2'
+                with patch.dict(os.environ, values, clear=True):
+                    for folder in ('projects', 'profiles', 'benchmarks'):
+                        self.assertEqual(workspace_path(knowledge, f'{folder}/sample.txt'),
+                                         mods / folder / 'sample.txt')
+                    for path in ('projects/escape.txt', 'projects/../private.txt'):
+                        with self.subTest(path=path), self.assertRaises(ValueError):
+                            workspace_path(knowledge, path)
+                    os.environ['STRATUMKB_PROFILE'] = 'engineering'
+                    for folder in ('projects', 'profiles', 'benchmarks'):
+                        self.assertEqual(workspace_path(knowledge, f'{folder}/sample.txt'),
+                                         knowledge / folder / 'sample.txt')
 
     def test_portable_paths_and_escape_rejection(self):
         with tempfile.TemporaryDirectory() as directory:

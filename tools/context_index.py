@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Build and query a local source-linked engineering knowledge base."""
-import argparse, collections, hashlib, json, re, sqlite3, sys, tempfile
+import argparse, hashlib, json, re, sqlite3, sys, tempfile
 import os
 from contextlib import closing
 from pathlib import Path, PurePosixPath
 
 import context_knowledge as knowledge
 from context_paths import is_external_path, legacy_profile, workspace_path
-from context_stalker2 import CVAR_CACHE
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'context'
@@ -30,8 +29,11 @@ def require_text_inputs():
     Raise ValueError with setup guidance for missing inputs. Engineering text-only
     workspaces require neither a taxonomy nor any optional domain resources.
     """
-    needed = ((knowledge.TAXONOMY, CVAR_CACHE) if legacy_profile() else
-              (knowledge.TAXONOMY,) if knowledge.inputs(ROOT) else ())
+    if legacy_profile():
+        from context_stalker2 import CVAR_CACHE
+        needed = (knowledge.TAXONOMY, CVAR_CACHE)
+    else:
+        needed = (knowledge.TAXONOMY,) if knowledge.inputs(ROOT) else ()
     missing = [path for path in needed if not (ROOT / path).is_file()]
     if missing:
         raise ValueError(f'Missing text index inputs: {", ".join(missing)}. {SETUP}')
@@ -40,9 +42,7 @@ def require_text_inputs():
 def clean(s):
     """Collapse whitespace in text to single spaces for compact documentation summaries."""
     return re.sub(r'\s+', ' ', s).strip()
-def unescape(s):
-    """Decode literal tab, newline, carriage-return and backslash escapes from cache cells."""
-    return re.sub(r'\\([trn\\])', lambda m: {'t':'\t','r':'\r','n':'\n','\\':'\\'}[m[1]], s)
+
 
 def engineering_config():
     """Return raw workspace configuration bytes, or None when no config file exists."""
@@ -151,22 +151,16 @@ def stage_index(c, staging):
     """
     legacy = legacy_profile()
     if legacy:
-        c.execute('CREATE TABLE cvars(name TEXT PRIMARY KEY, origin TEXT, value TEXT, help TEXT, path TEXT, line INTEGER)')
+        from context_stalker2 import CVAR_CACHE, create_cvar_table, index_cvars, cvar_prefixes
+        create_cvar_table(c)
     c.execute('CREATE VIRTUAL TABLE search USING fts5(kind UNINDEXED,title,path UNINDEXED,line UNINDEXED,body, tokenize="unicode61")')
-    manifest=[]; docs=[]; modules=[]; counts=collections.Counter(); cvcount=0
+    manifest=[]; docs=[]; modules=[]; cvcount=0
     config = None if legacy else engineering_config()
     for rel, p in files(legacy, config):
         raw=p.read_bytes(); text=raw.decode('utf-8-sig',errors='replace'); lines=text.splitlines()
         manifest.append({'path':rel,'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()})
         if legacy and rel == CVAR_CACHE:
-            for n,l in enumerate(lines,1):
-                if not l or l.startswith('#'): continue
-                cells=l.split('\t',3)
-                if len(cells)!=4: raise ValueError(f'Malformed cache row {n}')
-                name,origin,value,help_=map(unescape,cells)
-                c.execute('INSERT INTO cvars VALUES(?,?,?,?,?,?)',(name,origin,value,help_,rel,n))
-                c.execute('INSERT INTO search VALUES(?,?,?,?,?)',('cvar',name,rel,n,help_))
-                counts[name.split('.')[0]]+=1; cvcount+=1
+            cvcount = index_cvars(c, lines)
             continue
         if legacy:
             is_doc = (rel.startswith('reference/ue4ss/docs/') or '/ue4ss/Docs/' in rel
@@ -195,8 +189,6 @@ def stage_index(c, staging):
                 size+=len(lines[end])+1; end+=1
             c.execute('INSERT INTO search VALUES(?,?,?,?,?)',(kind,heading,rel,start+1,'\n'.join(lines[start:end])))
             start=end
-    if legacy:
-        assert c.execute('SELECT count(*) FROM cvars').fetchone()[0]==cvcount
     indexed=c.execute('SELECT count(*) FROM search').fetchone()[0]
     entries = {entry['path']: entry for entry in manifest}
     if config is not None:
@@ -212,7 +204,7 @@ def stage_index(c, staging):
         'source-map.tsv': 'Source\tDeclared symbols and line numbers (heuristic)\n' + '\n'.join(modules) + '\n',
     }
     if legacy:
-        sidecars['cvar-prefixes.tsv'] = 'Prefix\tCount\n' + ''.join(f'{k}\t{v}\n' for k, v in counts.most_common())
+        sidecars['cvar-prefixes.tsv'] = cvar_prefixes(c)
     for name, content in sidecars.items():
         (staging / name).write_bytes(content.encode('utf-8'))
     metadata = {

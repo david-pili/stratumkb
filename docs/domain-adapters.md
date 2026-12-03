@@ -7,20 +7,22 @@ An adapter supplies engineering-specific resources and behavior around a reusabl
 | Area | Reusable today | Configurable today | Remaining domain coupling |
 | --- | --- | --- | --- |
 | Paths | Safe workspace-relative resolution | `STRATUMKB_SOURCE_ROOT`, explicit profile | Legacy mod-root and directory conventions in `context_paths.py` |
-| Text indexing | FTS5, chunks, manifests, sidecars | `context/workspace.json` `index_paths` | `context_index.py` imports the domain cache constant and branches on legacy mode |
-| Knowledge | Records, source pins, authoring and packets | Local taxonomy, aliases and records | Optional CVar schema fields/cache validation in `context_knowledge.py` and `context_author.py` |
+| Text indexing | FTS5, chunks, manifests, sidecars | `context/workspace.json` `index_paths` | Explicit legacy source classification and command dispatch; cache loading/indexing delegates to the optional profile |
+| Knowledge | Records, source pins, authoring and packets | Local taxonomy, aliases and records | Shared schema recognizes profile-gated `cvars`; cache preparation, validation and rendering live in `context_stalker2.py` |
 | Source discovery | Generic selected paths and suffix filtering | External source checkout, local docs | `context_stalker2.py` hardcodes UE4SS paths, mod roots and selected Lua files |
 | Extraction | Useful streaming/checksum/publication mechanisms | No generic extractor configuration | `context_metadata.py` fixes corpus, capture names, legacy build layout and UE formats |
 | Retrieval/ranking | Exact record lookup, lexical search, title/alias matching | Limits, kinds, budgets, exclusions | `context_subsystem.py` namespaces/roles; `context_stalker2.py` concept routes; `context_research_routes.py` audio/UE cues |
 | Implementation references | Original source navigation | Generic indexed paths | `context_code_refs.py` fixed UE path patterns, API names and Lua allowlist |
 | Artifacts | Hashing, validation and safe staging mechanisms | Consolidation capture plan/destination | `consolidate_game_metadata.py` classifications, historical attribution and game labels |
-| Demo/evaluation | Committed snapshots, isolated arms, allowlisted patches | Optional source checkout, explicit originals | Demo copies domain modules; snapshot supports legacy layout aliases |
+| Demo/evaluation | Committed snapshots, isolated arms, allowlisted patches; demo contains only generic runtime modules | Optional source checkout, explicit originals | Snapshot supports legacy layout aliases |
 
 The initial domain is Unreal Engine/UE4SS in STALKER 2. Its source defaults are engineering conveniences for that workspace, not general definitions of an engineering source tree. See [profile setup](../examples/stalker2.md), [artifact constraints](artifacts.md#structured-extraction) and [path selection](architecture.md#configuration-and-extension).
 
 ## Core and adapter responsibilities
 
 The core should retain deterministic input selection, safe path handling, source identity, generic text indexing, evidence-bearing records, budgets, freshness and publication, CLI operation and evaluation isolation. It should not require a game install, domain cache, executable identity or runtime capture for ordinary source/document research.
+
+Generic indexing, authoring, catalog retrieval and snapshot workflows run without the domain modules installed. Domain imports occur only after selecting the STALKER profile. The shared capability schema retains the optional `cvars` field for compatibility, but engineering mode rejects it explicitly before cache or CVar-table access. This is a fixed profile boundary, not an extension API.
 
 A domain adapter should own resource discovery defaults, terminology, classifications, format-specific extraction, specialized retrieval/ranking, artifact collection/generation instructions, and domain validation. Authored domain capabilities and investigation recipes should remain inspectable records/docs rather than mandatory inference or global startup instructions. Domain classification and implementation mechanism classification remain independent even when an adapter supplies taxonomy defaults.
 
@@ -38,4 +40,4 @@ Before extending domain behavior:
 4. Validate source/document retrieval, authored knowledge, context and evidence navigation in isolation from the original mod workspace. Preserve optional profile regression coverage.
 5. Introduce the minimum shared interface only when the second implementation demonstrates the same requirement. Document its supported lifecycle and compatibility contract before calling it stable.
 
-[M1 and M2](../planning/implementation.md) schedule residual separation and generic acceptance. Additional extractors and generation are gated separately; this document does not authorize production changes.
+[M1](../planning/implementation.md#m1--finish-explicit-domain-boundaries) completed the generic runtime dependency separation. M2 is the next milestone for broader generic workflow acceptance. Additional extractors and generation are gated separately.

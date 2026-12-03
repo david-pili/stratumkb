@@ -60,4 +60,6 @@ A reusable adapter boundary, generic structured extractors and generation recipe
 
 Retrieve prior research before investigating again. Preserve reusable mechanisms, controlled results, failed approaches and specific unresolved questions in [knowledge records](knowledge.md). Keep ordinary extractable facts in their sources. Stabilize sources, construct pins, validate selected records, then publish and check once. Keep trial findings isolated until evaluation finishes.
 
+Engineering indexing, authoring, catalog queries and snapshots do not import or require domain runtime modules. The optional profile owns CVar cache parsing, index population, focused authoring preparation, capability validation and rendering. Shared paths, CLI dispatch and the capability schema retain explicit compatibility branches; they do not define a plugin API.
+
 Current gaps include full rebuilds, no generic metadata adapter, limited objective matching, profile branching in shared paths and schemas, no runtime telemetry or artifact generator, no automatic source-version compatibility inference, and no proven agent productivity benefit. [Domain adapters](domain-adapters.md) inventories coupling; [evaluation](evaluation.md) separates implementation tests from usefulness measurements.

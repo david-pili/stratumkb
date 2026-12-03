@@ -54,7 +54,7 @@ def inspect(root):
         effective[layer] = declared[layer] and available[layer]
         for key in children:
             effective[key] = declared[key] and effective[layer] and available[key]
-    return {'schema_version': 1, 'profile': 'stalker2' if legacy_profile() else 'engineering',
+    return {'schema_version': 1, 'profile': 'unreal-engine' if legacy_profile() else 'engineering',
             'declared': declared, 'available': available, 'effective': effective}
 
 

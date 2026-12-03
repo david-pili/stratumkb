@@ -24,7 +24,7 @@ fail. For example:
 
 `full` sets every declared switch to true; `off` sets every switch to false.
 A false layer overrides all its children, including explicitly true children.
-Domain availability additionally requires the existing STALKER 2 profile at CLI
+Domain availability additionally requires the existing Unreal Engine profile at CLI
 and composite-query dispatch. Explicit adapter library APIs retain their existing
 root-based calling convention and enforce policy switches themselves.
 

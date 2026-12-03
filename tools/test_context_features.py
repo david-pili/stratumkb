@@ -39,8 +39,10 @@ class FeaturePolicies(unittest.TestCase):
         self.assertTrue(state['declared']['exact_lookup'])
         self.assertFalse(state['effective']['exact_lookup'])
         self.assertFalse(state['available']['domain'])
-        with patch.dict(os.environ, STRATUMKB_PROFILE='stalker2'):
-            self.assertTrue(features.inspect(self.root)['effective']['domain'])
+        with patch.dict(os.environ, STRATUMKB_PROFILE='unreal-engine'):
+            state = features.inspect(self.root)
+            self.assertEqual(state['profile'], 'unreal-engine')
+            self.assertTrue(state['effective']['domain'])
 
     def test_malformed(self):
         for value in ([], {}, {'schema_version': True, 'switches': {}},
@@ -81,7 +83,7 @@ class FeaturePolicies(unittest.TestCase):
         for path in (context_demo.ROOT / 'tools').glob('context_*.py'):
             (tools / path.name).write_bytes(path.read_bytes())
         self.policy(features.resolve('off')['switches'])
-        env = dict(os.environ, STRATUMKB_PROFILE='stalker2')
+        env = dict(os.environ, STRATUMKB_PROFILE='unreal-engine')
         for command in (['cvar', 'r.Test'], ['subsystem', 'nanite'],
                         ['metadata-search', 'weather'], ['metadata-detail', 'class:absent'],
                         ['metadata-resolve', 'class:absent'], ['metadata-code', 'class:absent']):
@@ -141,7 +143,7 @@ class FeaturePolicies(unittest.TestCase):
         import context_subsystem as subsystem
         import context_code_refs as code
         import context_research_routes as routes
-        import context_stalker2 as domain
+        import context_unreal_engine as domain
         self.policy({'domain': False})
         for operation in (lambda: metadata.search(self.root, 'x'),
                           lambda: metadata.detail(self.root, 'x'),
@@ -190,7 +192,7 @@ class FeaturePolicies(unittest.TestCase):
             subprocess.run([*command, 'prepare', str(frozen), str(arm), '--features', name],
                            check=True, capture_output=True)
             arms.append(snapshot.verify(arm))
-            self.assertFalse((arm / 'workspace/knowledge/tools/context_stalker2.py').exists())
+            self.assertFalse((arm / 'workspace/knowledge/tools/context_unreal_engine.py').exists())
         self.assertEqual(snapshot.differences(arms[0]['files'], arms[1]['files']),
                          {'knowledge/context/features.json'})
 

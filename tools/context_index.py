@@ -31,7 +31,7 @@ def require_text_inputs():
     workspaces require neither a taxonomy nor any optional domain resources.
     """
     if legacy_profile():
-        from context_stalker2 import CVAR_CACHE
+        from context_unreal_engine import CVAR_CACHE
         needed = (knowledge.TAXONOMY, CVAR_CACHE)
     else:
         needed = (knowledge.TAXONOMY,) if knowledge.inputs(ROOT) else ()
@@ -101,7 +101,7 @@ def engineering_files(config):
 def files(legacy, config):
     """Return sorted logical-path/Path pairs from the active engineering or legacy discovery route."""
     if legacy:
-        from context_stalker2 import files as domain_files
+        from context_unreal_engine import files as domain_files
         return sorted(domain_files(ROOT).items())
     return sorted(engineering_files(config).items())
 
@@ -152,7 +152,7 @@ def stage_index(c, staging):
     """
     legacy = legacy_profile()
     if legacy:
-        from context_stalker2 import CVAR_CACHE, create_cvar_table, index_cvars, cvar_prefixes
+        from context_unreal_engine import CVAR_CACHE, create_cvar_table, index_cvars, cvar_prefixes
         create_cvar_table(c)
     c.execute('CREATE VIRTUAL TABLE search USING fts5(kind UNINDEXED,title,path UNINDEXED,line UNINDEXED,body, tokenize="unicode61")')
     manifest=[]; docs=[]; modules=[]; cvcount=0
@@ -209,7 +209,7 @@ def stage_index(c, staging):
     for name, content in sidecars.items():
         (staging / name).write_bytes(content.encode('utf-8'))
     metadata = {
-        'profile': 'stalker2' if legacy else 'engineering',
+        'profile': 'unreal-engine' if legacy else 'engineering',
         'inputs': manifest,
         **({'cvars': cvcount} if legacy else {}),
         'search_chunks': indexed,
@@ -236,7 +236,7 @@ def check():
         raise ValueError('Missing text index manifest. Run python3 tools/context_index.py build.')
     raw = (OUT / 'sources.json').read_bytes()
     manifest = json.loads(raw)
-    if manifest.get('profile', 'stalker2') != ('stalker2' if legacy_profile() else 'engineering'):
+    if manifest.get('profile', 'stalker2') != ('unreal-engine' if legacy_profile() else 'engineering'):
         raise ValueError('STALE: workspace profile changed. Rebuild the context index.')
     with closing(connect()) as c:
         exists = c.execute("SELECT 1 FROM sqlite_master WHERE name = 'snapshot'").fetchone()
@@ -303,7 +303,7 @@ def main():
     q=sp.add_parser('features'); q.add_argument('--json', action='store_true')
     kinds = ['doc', 'source', 'notes']
     if legacy_profile():
-        from context_stalker2 import add_commands
+        from context_unreal_engine import add_commands
         add_commands(sp)
         kinds.append('cvar')
     q=sp.add_parser('search'); q.add_argument('query'); q.add_argument('--kind',choices=kinds); q.add_argument('--limit',type=int,default=5); q.add_argument('--chars',type=int,default=850)
@@ -339,7 +339,7 @@ def main():
         if a.cmd == 'metadata-build' or not (ROOT / 'context/metadata-current.json').is_file():
             if not (ROOT / metadata.MANIFEST).is_file():
                 raise ValueError(f'Missing metadata inputs: {metadata.MANIFEST}. '
-                                 'See examples/stalker2.md for attaching a local corpus.')
+                                 'See examples/unreal-engine.md for attaching a local corpus.')
         if a.cmd in ('metadata-build', 'metadata-check'):
             marker = metadata.build(ROOT) if a.cmd == 'metadata-build' else metadata.check(ROOT)
             print(f'Metadata {a.cmd[9:]} verified: {sum(marker["counts"].values())} original records; {marker["logical_sha256"]}')

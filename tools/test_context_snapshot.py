@@ -106,6 +106,49 @@ for path in {sorted(snapshot.GENERATED)!r}:
         (files / 'original.txt').unlink()
         self.assertIn('original.txt', self.cli('verify', frozen, success=False).stderr)
 
+    def test_prepare_legacy_layout_with_old_and_current_profile_tools(self):
+        self.put(self.source, 'projects/fixture.txt', 'mod source\n')
+        subprocess.run(['git', 'add', '.'], cwd=self.source, check=True)
+        subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com',
+                        'commit', '-qm', 'mod fixture'], cwd=self.source, check=True)
+        # This frozen index CLI predates feature inspection.
+        (self.knowledge / 'tools/context_features.py').unlink()
+        old_paths = '''
+import os
+from pathlib import Path
+def legacy_profile():
+    profile = os.environ.get('STRATUMKB_PROFILE')
+    if profile is not None:
+        if profile not in {'engineering', 'stalker2'}:
+            raise ValueError('unsupported profile')
+        return profile == 'stalker2'
+    return 'STRATUMKB_SOURCE_ROOT' not in os.environ and 'STALKER2_MODS_ROOT' in os.environ
+def mod_root(knowledge_root):
+    return Path(os.environ['STALKER2_MODS_ROOT'])
+'''
+        current_paths = (Path(snapshot.__file__).parent / 'context_paths.py').read_text()
+        self.put(self.knowledge, 'tools/context_index.py', f'''
+from pathlib import Path
+import sys
+from context_paths import legacy_profile, mod_root
+assert legacy_profile()
+assert (mod_root(Path.cwd()) / 'projects/fixture.txt').is_file()
+for path in {sorted(snapshot.LEGACY_GENERATED)!r}:
+    if sys.argv[1] == 'build':
+        Path(path).write_text('built index')
+    else:
+        assert Path(path).read_text() == 'built index'
+''')
+        for label, paths in (('old', old_paths), ('current', current_paths)):
+            with self.subTest(version=label):
+                self.put(self.knowledge, 'tools/context_paths.py', paths)
+                subprocess.run(['git', 'add', '.'], cwd=self.knowledge, check=True)
+                subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com',
+                                'commit', '-qm', label], cwd=self.knowledge, check=True)
+                frozen, trial = self.root / f'frozen-{label}', self.root / f'trial-{label}'
+                self.cli('freeze', frozen, '--knowledge', self.knowledge, '--mods', self.source)
+                self.cli('prepare', frozen, trial)
+                self.cli('verify', trial)
 
     def test_feature_arms_are_reproducible_and_keep_evidence_identical(self):
         frozen = self.freeze()

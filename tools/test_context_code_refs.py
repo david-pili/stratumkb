@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from context_code_refs import SOURCE_FILES, references
-from context_paths import MOD_ROOT_VARIABLE
+from context_paths import MOD_ROOT_VARIABLE, PROFILE_VARIABLE
 from context_research_routes import metadata_leads, metadata_query
 
 
@@ -17,7 +17,7 @@ class CodeReferenceTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name) / 'knowledge'
         mods = self.root.with_name('mods')
-        environment = patch.dict(os.environ, {MOD_ROOT_VARIABLE: str(mods)})
+        environment = patch.dict(os.environ, {MOD_ROOT_VARIABLE: str(mods), PROFILE_VARIABLE: 'unreal-engine'})
         environment.start()
         self.addCleanup(environment.stop)
         self.relative = SOURCE_FILES[0]

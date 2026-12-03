@@ -153,3 +153,6 @@ remain separate from assistance gating. Feature fixtures are synthetic correctne
 evidence, not a relevance benchmark, runtime validation, private corpus replay or
 an agent productivity result. Controls are cooperative; operator isolation and
 direct-read logs remain necessary.
+## Development workflow walkthrough
+
+The documentation change passed the README demo regression within the 42-test tool suite and all 17 consolidation tests. Local Markdown links and heading fragments resolved. In a disposable external-source demo, an empty catalog missed “retry policy”, lexical search found the policy, and a generated reference pinned the documented 30-second cap. Focused validation passed for the observation and its linked capability. After publication a fresh CLI process retrieved both by objective and resolved the citation. Changing the cap to 20 seconds flagged the stale source. After rebuilding, the old observation still required review. A separate known-helper edit and check used direct source access. The colocated reference and engineering index were checked separately, and a bounded “packet budget” lookup located the output formatter. These exercises establish workflow behavior. The three-task transcript review in the evaluation guide remains prospective.

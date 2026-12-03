@@ -46,11 +46,7 @@ Established constraints: original evidence stays authoritative; domains and mech
 
 ## Self-KB and function documentation
 
-The colocated engineering KB is configured in `context/workspace.json`. All production tool functions, nested definitions, methods and classes now have source docstrings. `tools/context_tooldocs.py` uses AST parsing without importing inspected modules to generate the ignored `context/tooling-reference.md`: 166 definitions across 13 modules, with signatures, source locators and computed byte identities. `--check` verifies documentation coverage and exact reference freshness without writing. Generation is atomic and preserves prior output on failure; AST formatting may differ between Python versions.
-
-Generate the reference before a fresh self-KB index build and after production tool changes. Then build/check the engineering index; check the reference separately before reuse. Neither index freshness nor static documentation establishes runtime behavior. [Self-KB usage](../docs/self-knowledge.md) includes regeneration, retrieval and snapshot-input requirements. The generator is not a demo runtime dependency. The self-KB work is now integrated with main's completed M1 domain separation.
-
-Historical self-KB validation on Python 3.15.2/SQLite 3.54.1: 37 tool tests (including nine generator tests) and 17 consolidation tests passed. Existing modules match their prior ASTs after removing docstrings. Generated-reference and index freshness, purpose-based document search and original-source reads passed; [validation details](validation.md#self-kb-function-documentation). Existing SQLite ResourceWarnings remain; no private-corpus replay, Python 3.12 run or productivity comparison was performed. Next self-KB task: use the reference during a concrete investigation and preserve a worthwhile discovery; no authored research records were added for routine documentation facts.
+The engineering self-KB indexes repository originals and an ignored function reference. Follow [self-KB setup](../docs/self-knowledge.md) for generation, freshness and snapshot inputs. The [agent workflow](../docs/using-with-agents.md) covers investigation, evidence capture and later reuse. For the next three development transcripts, follow the [evaluation procedure](../docs/evaluation.md#review-the-development-workflow).
 
 The first authored self-KB finding is now `finding:feature-ablation-invariants`
 (`context/knowledge/feature-ablation-invariants.json`), backed by pinned static
@@ -62,11 +58,7 @@ than assuming the project itself has no taxonomy. See `docs/self-knowledge.md`.
 
 ## Validation and limits
 
-Combined integration validation: 42 tool tests and 17 consolidation tests passed. All 12 production modules inherited from main have identical executable ASTs after removing docstrings. The generated reference covers 166 definitions across 13 modules; reference freshness, engineering build/check, documentation search and original-source navigation passed. See [integration validation](validation.md#self-kb-and-m1-integration). M2 remains unstarted.
-
-M1 validation before integration: 33 tool tests and 17 consolidation tests passed on Python 3.15.2. Generic tests prohibit domain imports and exercise docs-only/demo/authoring/packets/snapshots with domain modules absent. Synthetic STALKER comparison against pre-M1 commit `c95fbd0` matched all 40 command runs and published database/manifest/TSV hashes across versions and explicit/implicit selection. [Validation record](validation.md#m1-implementation-validation) provides scope and warnings. No private-corpus or runtime verification and no productivity measurement occurred.
-
-Generic matching needs authored titles/aliases or lexical fallback. Metadata selection remains fixed to the three legacy JMAP captures and does not consume new consolidation destinations automatically. Specialized metadata/source routes still require their domain modules. Generation, generic adapters and telemetry are unimplemented. Existing SQLite resource warnings remain in the full tool suite. No blocker prevents M2's synthetic acceptance work.
+[Historical validation](validation.md) preserves the original documentation, M1 profile compatibility, self-KB and integration results. Generic discovery uses authored titles/aliases or lexical fallback. Real game resources and productivity measurements remain unavailable.
 
 ## Smallest next task
 

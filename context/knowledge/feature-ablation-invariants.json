@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "finding:feature-ablation-invariants",
+  "title": "Keep feature comparisons independent of evidence integrity",
+  "summary": "A history-disabled result can still need supporting-source checks. A policy-only arm must not change original inputs or generated indexes. Review policy materialization separately from implementation patches; test both invariants rather than treating successful preparation as sufficient. Shell isolation and performance measurements remain operator responsibilities.",
+  "scope": "StratumKB feature-trials implementation at a6971db and its synthetic fixtures. Static source/test inspection; not a private-corpus replay, agent performance measurement or guarantee of shell isolation. Recheck pins and rerun focused tests after implementation changes.",
+  "claim": "Feature ablation requires separate checks for evidence identity across arms and evidence integrity within enabled results.",
+  "target": null,
+  "build": null,
+  "validation": "supported",
+  "evidence": [
+    "evidence:feature-ablation-invariants"
+  ],
+  "aliases": [
+    "feature ablation",
+    "compare feature arms",
+    "disable assistance safely",
+    "feature policy evidence isolation",
+    "identical evidence comparisons"
+  ]
+}

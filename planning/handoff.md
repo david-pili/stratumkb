@@ -52,6 +52,14 @@ Generate the reference before a fresh self-KB index build and after production t
 
 Historical self-KB validation on Python 3.15.2/SQLite 3.54.1: 37 tool tests (including nine generator tests) and 17 consolidation tests passed. Existing modules match their prior ASTs after removing docstrings. Generated-reference and index freshness, purpose-based document search and original-source reads passed; [validation details](validation.md#self-kb-function-documentation). Existing SQLite ResourceWarnings remain; no private-corpus replay, Python 3.12 run or productivity comparison was performed. Next self-KB task: use the reference during a concrete investigation and preserve a worthwhile discovery; no authored research records were added for routine documentation facts.
 
+The first authored self-KB finding is now `finding:feature-ablation-invariants`
+(`context/knowledge/feature-ablation-invariants.json`), backed by pinned static
+implementation/test evidence and a minimal taxonomy. Retrieve with
+`goal 'compare feature arms'`. It separates cross-arm evidence identity from
+within-result evidence integrity and states synthetic/static applicability limits.
+The bare-input authoring regression now uses a temporary empty workspace rather
+than assuming the project itself has no taxonomy. See `docs/self-knowledge.md`.
+
 ## Validation and limits
 
 Combined integration validation: 42 tool tests and 17 consolidation tests passed. All 12 production modules inherited from main have identical executable ASTs after removing docstrings. The generated reference covers 166 definitions across 13 modules; reference freshness, engineering build/check, documentation search and original-source navigation passed. See [integration validation](validation.md#self-kb-and-m1-integration). M2 remains unstarted.

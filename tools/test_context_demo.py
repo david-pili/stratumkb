@@ -55,8 +55,11 @@ finally:
         env[PROFILE_VARIABLE] = 'unreal-engine'
         missing = self.cli(ROOT, 'context_index', 'metadata-build', env=env, success=False)
         self.assertIn('Missing metadata inputs:', missing)
-        missing = self.cli(ROOT, 'context_author', 'check', 'context/knowledge/sample.json', success=False)
-        self.assertIn('context_demo.py', missing)
+        with tempfile.TemporaryDirectory() as directory:
+            bare = Path(directory)
+            shutil.copytree(ROOT / 'tools', bare / 'tools')
+            missing = self.cli(bare, 'context_author', 'check', 'context/knowledge/sample.json', success=False)
+            self.assertIn('context_demo.py', missing)
 
     def test_unreal_engine_profile_preserves_cvars_docs_and_mod_sources(self):
         with tempfile.TemporaryDirectory() as directory:

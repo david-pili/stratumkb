@@ -14,6 +14,7 @@ import tarfile
 import tempfile
 
 from context_paths import MOD_ROOT_VARIABLE, OLD_MOD_ROOT_VARIABLE, PROFILE_VARIABLE, checkout_environment
+import context_features as features
 
 
 KNOWLEDGE = 'knowledge'
@@ -100,6 +101,11 @@ def verify(directory):
         raise ValueError('Manifest digest or schema mismatch')
     if changed := differences(manifest['files'], inventory(directory / 'workspace')):
         raise ValueError('Workspace differs from manifest: ' + ', '.join(sorted(changed)[:20]))
+    if 'features' in manifest:
+        knowledge_name = checkout_layout(directory / 'workspace')[0]
+        path = f'{knowledge_name}/{features.POLICY}'
+        if manifest['files'].get(path, {}).get('sha256') != manifest['features'].get('sha256'):
+            raise ValueError('Feature policy digest mismatch')
     return manifest
 
 
@@ -201,6 +207,8 @@ def prepare(stage, args):
     generated = LEGACY_GENERATED if legacy else GENERATED
     patch_hash = None
     changes = []
+    if features.POLICY in args.allow_change:
+        raise ValueError('Candidate patches cannot target reserved ' + features.POLICY)
     if args.patch:
         permitted = {f'{knowledge_name}/{relative(path)}' for path in args.allow_change}
         patch = args.patch.resolve().read_bytes()
@@ -211,6 +219,19 @@ def prepare(stage, args):
         changes = sorted(differences(snapshot['files'], inventory(workspace)))
         if set(changes) != permitted or any(path in LEGACY_GENERATED for path in args.allow_change):
             raise ValueError(f'Candidate changes must exactly match --allow-change: {changes}')
+    feature_selection = getattr(args, 'features', None)
+    if feature_selection is not None and getattr(args, 'source_only', False):
+        raise ValueError('Cannot combine source-only preparation with --features')
+    policy = (features.selection(feature_selection) if feature_selection is not None
+              else features.load(knowledge))
+    selected = feature_selection if feature_selection is not None else (
+        'snapshot' if (knowledge / features.POLICY).exists() else 'full')
+    before_policy = inventory(workspace)
+    policy_path = knowledge / features.POLICY
+    policy_path.parent.mkdir(parents=True, exist_ok=True)
+    policy_path.write_text(json.dumps(policy, sort_keys=True, indent=2) + '\n', encoding='utf-8')
+    policy_changes = sorted(differences(before_policy, inventory(workspace)))
+    policy_identity = file_entry(policy_path)['sha256']
     if any((knowledge / path).exists() for path in LEGACY_GENERATED):
         raise ValueError('Generated text indexes must be built in the trial')
     env = checkout_environment(workspace / source_name if source_name else None, legacy=legacy)
@@ -219,14 +240,23 @@ def prepare(stage, args):
         # own root implicitly without changing the historical snapshot contents.
         env.pop(PROFILE_VARIABLE)
         env[OLD_MOD_ROOT_VARIABLE] = env[MOD_ROOT_VARIABLE]
+    if (knowledge / 'tools/context_features.py').is_file():
+        inspection = run([sys.executable, 'tools/context_index.py', 'features', '--json'],
+                         cwd=knowledge, env=env, stdout=subprocess.PIPE, text=True)
+        if json.loads(inspection.stdout).get('declared') != policy['switches']:
+            raise ValueError('Trial tools did not resolve the materialized feature policy')
+    elif policy != features.resolve('full'):
+        raise ValueError('Snapshot tools do not support feature policies; supply a reviewed implementation patch')
     for action in ('build', 'check'):
         run([sys.executable, 'tools/context_index.py', action], cwd=knowledge, env=env)
     files = inventory(workspace)
-    expected = set(changes) | {f'{knowledge_name}/{path}' for path in generated}
+    expected = set(changes) | set(policy_changes) | {f'{knowledge_name}/{path}' for path in generated}
     if differences(snapshot['files'], files) != expected:
         raise ValueError('Index generation changed unexpected files')
     return write_manifest(stage, {'kind': 'trial', 'snapshot': snapshot['id'],
-                                  'patch_sha256': patch_hash, 'feature_changes': changes})
+                                  'patch_sha256': patch_hash, 'feature_changes': changes,
+                                  'features': {'selection': selected, 'sha256': policy_identity,
+                                               'materialization_changes': policy_changes}})
 
 
 def publish(args, operation):
@@ -275,6 +305,7 @@ def main():
     command = commands.add_parser('prepare')
     command.add_argument('snapshot', type=Path)
     command.add_argument('destination', type=Path)
+    command.add_argument('--features', metavar='full|off|PATH')
     command.add_argument('--patch', type=Path)
     command.add_argument('--allow-change', action='append', default=[])
     command = commands.add_parser('verify')

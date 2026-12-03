@@ -2,10 +2,11 @@
 """Build and query a local source-linked engineering knowledge base."""
 import argparse, hashlib, json, re, sqlite3, sys, tempfile
 import os
-from contextlib import closing
+from contextlib import closing, nullcontext
 from pathlib import Path, PurePosixPath
 
 import context_knowledge as knowledge
+import context_features as features
 from context_paths import is_external_path, legacy_profile, workspace_path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,7 +18,7 @@ DOC_SUFFIXES = frozenset({'.md', '.mdx', '.rst', '.adoc'})
 ENGINEERING_SUFFIXES = (knowledge.TEXT_SUFFIXES | DOC_SUFFIXES
                         | {'.' + suffix for suffix in SOURCE_SUFFIXES | {'toml', 'yaml', 'yml'}}) - {'.log'}
 SKIP_DIRECTORIES = {'node_modules', '__pycache__'}
-GENERATED_INPUTS = {CONFIG, *(f'context/{name}' for name in (
+GENERATED_INPUTS = {CONFIG, features.POLICY, *(f'context/{name}' for name in (
     'reference.sqlite3', 'sources.json', 'docs-index.tsv', 'source-map.tsv', 'cvar-prefixes.tsv',
 ))}
 SETUP = 'Run python3 tools/context_demo.py DEST for a demo, or see README.md for local inputs.'
@@ -299,6 +300,7 @@ def main():
     """
     ap=argparse.ArgumentParser(description=__doc__); sp=ap.add_subparsers(dest='cmd',required=True)
     sp.add_parser('build'); sp.add_parser('check')
+    q=sp.add_parser('features'); q.add_argument('--json', action='store_true')
     kinds = ['doc', 'source', 'notes']
     if legacy_profile():
         from context_unreal_engine import add_commands
@@ -314,6 +316,24 @@ def main():
     q.add_argument('--budget',type=packet_budget,default=knowledge.OUTPUT_LIMIT)
     q.add_argument('--exclude',action='extend',nargs='+',default=[],metavar='ID')
     a=ap.parse_args()
+    if a.cmd == 'features':
+        report = features.inspect(ROOT)
+        print(json.dumps(report, indent=2) if a.json else '\n'.join(
+            f'{key}: declared={report["declared"][key]} effective={value} available={report["available"][key]}'
+            for key, value in report['effective'].items()))
+        return
+    gate = {'search': 'lexical_search', 'read': 'original_reads', 'show': 'exact_lookup',
+            'history': 'research_history', 'context': 'context_packets',
+            'cvar': 'cvar_lookup', 'subsystem': 'subsystem_discovery',
+            'metadata-code': 'code_links', 'metadata-search': 'metadata_retrieval',
+            'metadata-detail': 'metadata_retrieval', 'metadata-resolve': 'metadata_retrieval'}
+    if a.cmd in gate:
+        features.require(ROOT, gate[a.cmd])
+    if a.cmd == 'show' and knowledge.record_type(a.id) in knowledge.HISTORY_TYPES:
+        features.require(ROOT, 'research_history')
+    if a.cmd == 'goal' and not any(features.enabled(ROOT, key) for key in
+                                  ('exact_lookup', 'objective_matching', 'objective_routes')):
+        raise ValueError('Feature disabled: goal retrieval (context/features.json).')
     if a.cmd.startswith('metadata-'):
         import context_metadata as metadata
         if a.cmd == 'metadata-build' or not (ROOT / 'context/metadata-current.json').is_file():
@@ -346,7 +366,10 @@ def main():
         for n,l in enumerate(raw.decode('utf-8', errors='replace').splitlines(),1):
             if a.line<=n<a.line+a.lines: print(f'{n}: {l}')
         return
-    with closing(connect()) as c:
+    needs_index = not (a.cmd == 'context' and not any(
+        features.enabled(ROOT, key) for key in ('exact_lookup', 'objective_matching', 'research_history',
+                                               'cvar_lookup')))
+    with closing(connect()) if needs_index else nullcontext(None) as c:
         if a.cmd == 'subsystem':
             from context_subsystem import discover
 
@@ -370,6 +393,10 @@ def main():
             query=' AND '.join('"'+t+'"' for t in terms)
             sql='SELECT kind,title,path,line,snippet(search,4,"[", "]", " ... ",48) FROM search WHERE search MATCH ?'
             params=[query]
+            if not features.enabled(ROOT, 'cvar_lookup'):
+                sql += " AND kind != 'cvar'"
+            if not features.enabled(ROOT, 'research_history'):
+                sql += " AND path NOT IN (SELECT path FROM knowledge WHERE id != 'taxonomy' AND id NOT LIKE 'capability:%')"
             if a.kind: sql+=' AND kind=?'; params.append(a.kind)
             sql+=' ORDER BY bm25(search),path,CAST(line AS INTEGER) LIMIT ?'; params.append(a.limit)
             rows=c.execute(sql,params).fetchall()

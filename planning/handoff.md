@@ -2,9 +2,39 @@
 
 ## State and entry point
 
-M1 is complete. Generic indexing, authoring, catalog retrieval and snapshots run without domain runtime modules. The demo now copies only five generic tools. Resume with [M2](implementation.md#m2--establish-generic-workflow-acceptance) when authorized; do not repeat domain separation or demo initialization. Stop at each milestone's completion boundary.
+M1 is complete. Generic indexing, authoring, catalog retrieval and snapshots run without domain runtime modules. The demo now copies six generic tools, including the shared feature-policy module. The independent [feature trials milestone](feature-trials/milestone.md) is complete. Resume with [M2](implementation.md#m2--establish-generic-workflow-acceptance) when authorized; do not repeat domain separation or demo initialization. Stop at each milestone's completion boundary.
 
 Available functionality includes configured text/source indexing, FTS search, safe original reads, exact catalog lookup, title/alias objective matching, evidence-bearing authoring, history and bounded context. Docs-only workspaces need neither taxonomy nor external sources. The non-Unreal queue demo, committed knowledge/source snapshots and isolated trial preparation already work. The optional Unreal Engine profile adds cached CVars, namespace exploration, JMAP/UObject metadata, scoped objective routes and selected Lua literal references, with STALKER 2 defaults. Real game resources are not included.
+
+## Feature trials
+
+`tools/context_features.py` resolves schema-1 `context/features.json`, full/off
+presets, layer precedence and profile availability. Index/author commands and
+internal catalog/domain routes enforce switches; evidence checks, budgets and
+administrative builds remain independent. History and CVar lexical hits are
+filtered before limits. Generic packets with knowledge disabled avoid catalog
+access. Explicit adapter APIs preserve their root-based calling convention while
+enforcing policy; CLI/composite dispatch continues to enforce profile selection.
+
+`context_snapshot.py prepare --features full|off|PATH` materializes policy and
+records selection/digest/materialization separately from reviewed patches. The
+policy path is reserved against candidate patches. Existing snapshot declarations
+are inherited without an override; missing policy defaults full. No environment
+policy override exists. Preparation checks feature-aware tool declarations and
+rejects selected/off arms on pre-feature tool revisions without a reviewed patch.
+Old manifests remain verifiable. Demos include the policy module without domain
+modules. [Usage and trial methodology](../docs/features.md) describe cooperative
+controls and operator responsibilities.
+
+Validation: baseline 42 tool/17 consolidation tests; completion 56 tool/17
+consolidation tests on Python 3.15.2. Focused policy/snapshot tests cover resource
+gates, exact-only retrieval, history filtering, evidence drift/budgets, identical
+real demo indexes across full/off arms, reproducibility, tampering, allowlists and
+legacy manifests. [Detailed evidence](validation.md#feature-trials-milestone).
+Existing SQLite ResourceWarnings remain. No private-corpus/runtime trial or agent
+productivity measurement occurred. Source-only preparation, runners, telemetry,
+scoring and resource hiding remain excluded. Next concrete task: review M2's
+judged fixture objectives when separately authorized; stop here for this milestone.
 
 ## Contracts and locations
 
@@ -17,6 +47,14 @@ Established constraints: original evidence stays authoritative; domains and mech
 ## Self-KB and function documentation
 
 The engineering self-KB indexes repository originals and an ignored function reference. Follow [self-KB setup](../docs/self-knowledge.md) for generation, freshness and snapshot inputs. The [agent workflow](../docs/using-with-agents.md) covers investigation, evidence capture and later reuse. For the next three development transcripts, follow the [evaluation procedure](../docs/evaluation.md#review-the-development-workflow).
+
+The first authored self-KB finding is now `finding:feature-ablation-invariants`
+(`context/knowledge/feature-ablation-invariants.json`), backed by pinned static
+implementation/test evidence and a minimal taxonomy. Retrieve with
+`goal 'compare feature arms'`. It separates cross-arm evidence identity from
+within-result evidence integrity and states synthetic/static applicability limits.
+The bare-input authoring regression now uses a temporary empty workspace rather
+than assuming the project itself has no taxonomy. See `docs/self-knowledge.md`.
 
 ## Validation and limits
 

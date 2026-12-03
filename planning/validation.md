@@ -116,6 +116,51 @@ and profile regressions are preserved.
   private-corpus replay, Python 3.12 execution or productivity comparison was
   performed during integration. M2 implementation is not part of this merge.
 
+
+## Feature trials milestone
+
+Validated 2026-12-02 in the feature worktree on Python 3.15.2. Before implementation,
+the documented suites passed unchanged: 42 tool tests and 17 consolidation tests.
+After focused policy and snapshot checks, the completion suites passed: 56 tool
+tests and 17 consolidation tests. Existing unclosed-SQLite ResourceWarnings occur
+in the tool suite; no new runtime failure was observed.
+
+Commands:
+
+```sh
+python3 -m unittest discover -s tools -p 'test_context_features.py'
+python3 -m unittest discover -s tools -p 'test_context_snapshot.py'
+python3 -m unittest discover -s tools -p 'test_*.py'
+python3 -m unittest discover -s tests -p 'test_*.py'
+python3 tools/context_tooldocs.py
+python3 tools/context_tooldocs.py --check
+STRATUMKB_PROFILE=engineering python3 tools/context_index.py build
+STRATUMKB_PROFILE=engineering python3 tools/context_index.py check
+```
+
+`test_context_features.py` covers full/off, strict parsing, layer precedence,
+profile availability, inspection without an index, generic/domain/authoring
+commands failing before missing-resource access, exact lookup without objective
+matching, packets without catalog access, history exclusion, source-drift warnings
+with history disabled and output budgets. Explicit domain API tests use absent
+resources and null database handles under disabled policy. Mixed lexical tests
+put excluded CVar/history hits ahead of an enabled document and use limit 1.
+
+The real demo test freezes committed synthetic source/knowledge once and prepares
+full/off arms with domain modules absent. Exact inventories differ only at
+`knowledge/context/features.json`; every generated index/manifest/sidecar and
+original source/knowledge byte identity matches. Snapshot tests establish repeated
+preparation identity, custom overrides, inherited partial policy, separate
+materialization accounting, policy tamper detection, reserved allowlist rejection,
+existing candidate isolation/allowlists and legacy manifest verification.
+
+No source-only implementation exists to combine with feature selection. Policies
+have no environment override; preparation fixes profile/root selection with the
+existing isolated checkout environment. Original evidence validation and builds
+remain separate from assistance gating. Feature fixtures are synthetic correctness
+evidence, not a relevance benchmark, runtime validation, private corpus replay or
+an agent productivity result. Controls are cooperative; operator isolation and
+direct-read logs remain necessary.
 ## Development workflow walkthrough
 
 The documentation change passed the README demo regression within the 42-test tool suite and all 17 consolidation tests. Local Markdown links and heading fragments resolved. In a disposable external-source demo, an empty catalog missed “retry policy”, lexical search found the policy, and a generated reference pinned the documented 30-second cap. Focused validation passed for the observation and its linked capability. After publication a fresh CLI process retrieved both by objective and resolved the citation. Changing the cap to 20 seconds flagged the stale source. After rebuilding, the old observation still required review. A separate known-helper edit and check used direct source access. The colocated reference and engineering index were checked separately, and a bounded “packet budget” lookup located the output formatter. These exercises establish workflow behavior. The three-task transcript review in the evaluation guide remains prospective.

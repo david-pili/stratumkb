@@ -2,6 +2,10 @@
 
 This guide describes the implemented CLI in `tools/context_index.py`. Run it from a knowledge workspace containing these tools: the workspace root is the tool file's parent directory, not the shell's current directory. Start with the [README demo](../README.md#try-it). Generic and domain operations have different availability.
 
+[Feature policies](features.md) can disable assistance capabilities. Inspect them
+with `python3 tools/context_index.py features --json`, including before building
+an index. Missing policy configuration preserves the behavior documented below.
+
 ## Generic operations
 
 Commands below follow `python3 tools/context_index.py`. Text/catalog queries require `build`; run `check` before relying on an index after input changes.

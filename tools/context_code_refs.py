@@ -1,5 +1,6 @@
 """Bounded, literal-only references in explicitly selected production Lua."""
 
+import context_features as features
 import hashlib
 import json
 import re
@@ -22,6 +23,7 @@ def references(root, target, *, sources=SOURCE_FILES):
     sources. This does not interpret Lua, computed references, execution or live
     object availability.
     """
+    features.require_switch(root, 'code_links')
     if not target.startswith(('/Script/', '/Game/')):
         raise ValueError('Use an exact Unreal object path')
     marker = json.loads((root / 'context/sources.json').read_bytes())

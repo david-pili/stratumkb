@@ -3,6 +3,7 @@
 Standard library only. Large-source hashing and resolution are explicit operations.
 The independent generation leaves the authored catalog and its publication intact.
 """
+import context_features as features
 import contextlib
 import collections
 import hashlib
@@ -510,6 +511,7 @@ def search(root, query, capture=None, lane='definition', kind=None, class_name=N
     deep-hashing originals. Class membership requires the instance lane and is
     capture-local address association, not a dependency or execution edge.
     """
+    features.require_switch(root, 'metadata_retrieval')
     tokens = re.findall(r'[a-z0-9]+', re.sub(r'([a-z])([A-Z])', r'\1 \2', query).lower())
     if not tokens and not class_name:
         raise ValueError('Enter a symbol or path')
@@ -568,6 +570,7 @@ def code_links(root, identifier, capture=None):
     hashes through the literal-reference helper. Return bounded static leads,
     not proof of execution, object availability or runtime behavior.
     """
+    features.require_switch(root, 'code_links')
     from context_code_refs import references
 
     with snapshot(root) as (db, marker):
@@ -630,6 +633,7 @@ def detail(root, identifier, capture=None, offset=0, resolve=False):
     locators. Raise on invalid offsets, identities, checksums or original mismatch;
     deep resolution still proves captured bytes rather than live behavior.
     """
+    features.require_switch(root, 'metadata_retrieval')
     if offset < 0:
         raise ValueError('Offset must be nonnegative')
     with snapshot(root) as (db, marker):

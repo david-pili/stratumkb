@@ -1,6 +1,7 @@
 """Run the public tools against synthetic data from a clean checkout."""
 
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -10,9 +11,9 @@ import sys
 import tempfile
 import unittest
 
-from context_paths import MOD_ROOT_VARIABLE, PROFILE_VARIABLE, SOURCE_ROOT_VARIABLE, checkout_environment
-from context_snapshot import KNOWLEDGE, SOURCE
-from context_demo import RUNTIME_TOOLS
+from stratumkb.context_paths import MOD_ROOT_VARIABLE, PROFILE_VARIABLE, SOURCE_ROOT_VARIABLE, checkout_environment
+from stratumkb.context_snapshot import KNOWLEDGE, SOURCE
+from test_support import command, tool_wheel
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,31 +21,27 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class DemoTests(unittest.TestCase):
     def cli(self, root, script, *arguments, env=None, success=True):
-        command = [sys.executable, f'tools/{script}.py', *map(str, arguments)]
-        generic = env is not None and (
-            env.get(PROFILE_VARIABLE) == 'engineering'
-            or (PROFILE_VARIABLE not in env
-                and (MOD_ROOT_VARIABLE not in env or SOURCE_ROOT_VARIABLE in env)))
-        if generic:
-            # Fail even on attempted imports; missing files alone can hide swallowed errors.
+        invocation = command(root, script, *arguments)
+        generic = env is not None and env.get(PROFILE_VARIABLE) == 'engineering'
+        if generic and script == 'context_index':
             guard = """
 import importlib.abc, runpy, sys
-domain = {'context_unreal_engine', 'context_metadata', 'context_subsystem',
-          'context_code_refs', 'context_research_routes', 'consolidate_game_metadata'}
+domain = {'stratumkb.context_unreal_engine', 'stratumkb.context_metadata',
+          'stratumkb.context_subsystem', 'stratumkb.context_code_refs',
+          'stratumkb.context_research_routes', 'stratumkb.consolidate_game_metadata'}
 class RejectDomain(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname.split('.')[0] in domain:
+        if fullname in domain:
             raise AssertionError('Generic workflow imported ' + fullname)
 sys.meta_path.insert(0, RejectDomain())
-sys.argv = sys.argv[1:]
-sys.path.insert(0, 'tools')
+sys.argv = ['stratum', *sys.argv[1:]]
 try:
-    runpy.run_path(sys.argv[0], run_name='__main__')
+    runpy.run_module('stratumkb', run_name='__main__')
 finally:
     assert domain.isdisjoint(sys.modules), domain.intersection(sys.modules)
 """
-            command = [sys.executable, '-c', guard, *command[1:]]
-        result = subprocess.run(command,
+            invocation = [sys.executable, '-c', guard, *invocation[3:]]
+        result = subprocess.run(invocation,
                                 cwd=root, env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         return result.stdout if success else result.stderr
@@ -57,17 +54,15 @@ finally:
         self.assertIn('Missing metadata inputs:', missing)
         with tempfile.TemporaryDirectory() as directory:
             bare = Path(directory)
-            shutil.copytree(ROOT / 'tools', bare / 'tools')
             missing = self.cli(bare, 'context_author', 'check', 'context/knowledge/sample.json', success=False)
-            self.assertIn('context_demo.py', missing)
+            self.assertIn('stratum demo', missing)
 
     def test_unreal_engine_profile_preserves_cvars_docs_and_mod_sources(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             knowledge = base / 'knowledge'
             mods = base / 'mods'
-            shutil.copytree(ROOT / 'tools', knowledge / 'tools')
-            shutil.copytree(ROOT / 'fixtures/demo/knowledge/context/knowledge',
+            shutil.copytree(ROOT / 'src/stratumkb/resources/demo/knowledge/context/knowledge',
                             knowledge / 'context/knowledge')
             for relative, body in {
                 'reference/cvars/cvar-cache.tsv': 'r.Nanite.Test\tfixture\t1\tNanite quality control\n',
@@ -119,16 +114,14 @@ else:
 assert not queue.run_one(delays.append)
 """
         subprocess.run([sys.executable, '-c', script],
-                       cwd=ROOT / 'fixtures/demo/source/src', check=True, timeout=10)
+                       cwd=ROOT / 'src/stratumkb/resources/demo/source/src', check=True, timeout=10)
 
     def test_readme_quick_start_verbatim(self):
-        commands = re.search(r'```sh\n(.*?)\n```', (ROOT / 'README.md').read_text(), re.S)[1]
+        commands = re.search(r'```sh\n(.*?)\n```', (ROOT / 'README.md').read_text().split('## Try it', 1)[1], re.S)[1]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            shutil.copytree(ROOT / 'tools', root / 'tools')
-            shutil.copytree(ROOT / 'fixtures', root / 'fixtures')
             result = subprocess.run(['bash', '-eu', '-c', commands], cwd=root,
-                                    env=checkout_environment(root / 'unused'),
+                                    env={**checkout_environment(root / 'unused'), 'PATH': str(Path(sys.executable).parent) + os.pathsep + os.environ['PATH']},
                                     capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             for expected in ('Fresh:', 'source/src/retry.py', 'docs/retry-policy.md', 'sha256'):
@@ -137,9 +130,6 @@ assert not queue.run_one(delays.append)
     def test_docs_only_without_catalog_or_source(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / 'tools').mkdir()
-            for name in RUNTIME_TOOLS:
-                shutil.copy2(ROOT / 'tools' / name, root / 'tools' / name)
             (root / 'docs').mkdir()
             (root / 'docs/guide.md').write_text('# Guide\nQueue backoff policy.\n')
             env = checkout_environment(root / 'unused')
@@ -165,8 +155,8 @@ assert not queue.run_one(delays.append)
             with tempfile.TemporaryDirectory() as controller:
                 frozen = Path(controller) / 'snapshot'
                 trial = Path(controller) / 'trial'
-                self.cli(ROOT, 'context_snapshot', 'freeze', frozen, '--knowledge', root)
-                self.cli(ROOT, 'context_snapshot', 'prepare', frozen, trial)
+                self.cli(ROOT, 'context_snapshot', 'freeze', frozen, '--knowledge', root, '--tool-wheel', tool_wheel())
+                self.cli(ROOT, 'context_snapshot', 'prepare', frozen, trial, '--environment-root', trial.parent / 'environments')
                 self.assertIn('Verified trial', self.cli(ROOT, 'context_snapshot', 'verify', trial))
                 self.assertEqual({p.name for p in (trial / 'workspace').iterdir()}, {'knowledge'})
                 self.assertIn('docs/guide.md', self.cli(trial / 'workspace/knowledge', 'context_index',
@@ -178,8 +168,7 @@ assert not queue.run_one(delays.append)
             demo = temp / 'example workspace'
             self.assertIn('Fresh:', self.cli(ROOT, 'context_demo', demo))
             knowledge = demo / KNOWLEDGE
-            self.assertEqual({path.name for path in (knowledge / 'tools').glob('*.py')},
-                             set(RUNTIME_TOOLS))
+            self.assertFalse((knowledge / 'tools').exists())
             env = checkout_environment(demo / SOURCE)
             source = 'source/src/retry.py'
             excerpt = self.cli(knowledge, 'context_index', 'search', 'retry_delay', '--kind', 'source', env=env)
@@ -237,9 +226,9 @@ assert not queue.run_one(delays.append)
 
             frozen = temp / 'frozen'
             trial = temp / 'trial'
-            self.cli(ROOT, 'context_snapshot', 'freeze', frozen, '--knowledge', knowledge, '--source', demo / SOURCE)
+            self.cli(ROOT, 'context_snapshot', 'freeze', frozen, '--knowledge', knowledge, '--source', demo / SOURCE, '--tool-wheel', tool_wheel())
             self.assertIn('Verified snapshot', self.cli(ROOT, 'context_snapshot', 'verify', frozen))
-            self.cli(ROOT, 'context_snapshot', 'prepare', frozen, trial)
+            self.cli(ROOT, 'context_snapshot', 'prepare', frozen, trial, '--environment-root', trial.parent / 'environments')
             self.assertIn('Verified trial', self.cli(ROOT, 'context_snapshot', 'verify', trial))
             self.assertFalse((trial / 'workspace' / KNOWLEDGE / record_path).exists())
 

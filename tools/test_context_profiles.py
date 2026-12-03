@@ -8,7 +8,7 @@ import sqlite3
 import tempfile
 import unittest
 
-from context_paths import PROFILE_VARIABLE, checkout_environment
+from stratumkb.context_paths import PROFILE_VARIABLE, checkout_environment
 import test_context_demo as demo_checks
 
 
@@ -24,8 +24,7 @@ class ProfileBoundaries(unittest.TestCase):
         self.base = Path(directory.name)
         self.root = self.base / 'knowledge'
         self.mods = self.base / 'mods'
-        shutil.copytree(ROOT / 'tools', self.root / 'tools')
-        shutil.copytree(ROOT / 'fixtures/demo/knowledge/context/knowledge',
+        shutil.copytree(ROOT / 'src/stratumkb/resources/demo/knowledge/context/knowledge',
                         self.root / 'context/knowledge')
         self.cache = 'reference/cvars/cvar-cache.tsv'
         self.put(self.cache, '# Synthetic cache\nr.Nanite.Test\tfixture\t1\tNanite quality control\n'

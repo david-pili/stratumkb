@@ -11,10 +11,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import context_demo
-import context_features as features
-import context_knowledge as knowledge
-from context_paths import checkout_environment
+from stratumkb import context_demo
+from stratumkb import context_features as features
+from stratumkb import context_knowledge as knowledge
+from stratumkb.context_paths import checkout_environment
+from test_support import command as cli_command, tool_wheel
 
 
 class FeaturePolicies(unittest.TestCase):
@@ -54,14 +55,10 @@ class FeaturePolicies(unittest.TestCase):
                 features.resolve(value)
 
     def test_no_index_inspection_and_direct_gates(self):
-        tools = self.root / 'tools'
-        tools.mkdir()
-        for name in context_demo.RUNTIME_TOOLS:
-            (tools / name).write_bytes((context_demo.ROOT / 'tools' / name).read_bytes())
         self.policy(features.resolve('off')['switches'])
         for command in (['features', '--json'], ['search', 'x'], ['read', 'absent.txt'],
                         ['show', 'capability:x'], ['goal', 'x'], ['context', 'x'], ['history', 'x']):
-            result = subprocess.run([sys.executable, str(tools / 'context_index.py'), *command],
+            result = subprocess.run(cli_command(self.root, 'context_index', *command),
                                     capture_output=True, text=True)
             if command[0] == 'features':
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -72,22 +69,18 @@ class FeaturePolicies(unittest.TestCase):
                 self.assertNotIn('Missing text index', result.stderr)
         for command in (['template', 'question', 'question:x'], ['types'],
                         ['ref', 'absent.txt', 'x'], ['check', 'absent.json']):
-            result = subprocess.run([sys.executable, str(tools / 'context_author.py'), *command],
+            result = subprocess.run(cli_command(self.root, 'context_author', *command),
                                     capture_output=True, text=True)
             self.assertIn('Feature disabled:', result.stderr)
             self.assertNotIn('Missing', result.stderr)
 
     def test_domain_cli_gates_precede_missing_indexes_and_originals(self):
-        tools = self.root / 'tools'
-        tools.mkdir()
-        for path in (context_demo.ROOT / 'tools').glob('context_*.py'):
-            (tools / path.name).write_bytes(path.read_bytes())
         self.policy(features.resolve('off')['switches'])
         env = dict(os.environ, STRATUMKB_PROFILE='unreal-engine')
         for command in (['cvar', 'r.Test'], ['subsystem', 'nanite'],
                         ['metadata-search', 'weather'], ['metadata-detail', 'class:absent'],
                         ['metadata-resolve', 'class:absent'], ['metadata-code', 'class:absent']):
-            result = subprocess.run([sys.executable, str(tools / 'context_index.py'), *command],
+            result = subprocess.run(cli_command(self.root, 'context_index', *command),
                                     env=env, capture_output=True, text=True)
             self.assertIn('Feature disabled:', result.stderr)
             self.assertNotIn('Missing', result.stderr)
@@ -139,11 +132,11 @@ class FeaturePolicies(unittest.TestCase):
             knowledge.query(self.root, None, 'context', 'x', 3)
 
     def test_disabled_domain_apis_do_not_touch_resources(self):
-        import context_metadata as metadata
-        import context_subsystem as subsystem
-        import context_code_refs as code
-        import context_research_routes as routes
-        import context_unreal_engine as domain
+        from stratumkb import context_metadata as metadata
+        from stratumkb import context_subsystem as subsystem
+        from stratumkb import context_code_refs as code
+        from stratumkb import context_research_routes as routes
+        from stratumkb import context_unreal_engine as domain
         self.policy({'domain': False})
         for operation in (lambda: metadata.search(self.root, 'x'),
                           lambda: metadata.detail(self.root, 'x'),
@@ -156,10 +149,6 @@ class FeaturePolicies(unittest.TestCase):
         self.assertIsNone(routes.metadata_leads(self.root, 'weather'))
 
     def test_cvar_and_history_lexical_results_are_filtered_before_limit(self):
-        tools = self.root / 'tools'
-        tools.mkdir()
-        for name in context_demo.RUNTIME_TOOLS:
-            (tools / name).write_bytes((context_demo.ROOT / 'tools' / name).read_bytes())
         self.policy({'domain': False, 'research_history': False})
         with closing(sqlite3.connect(self.root / 'context/reference.sqlite3')) as db:
             db.execute('CREATE VIRTUAL TABLE search USING fts5(kind UNINDEXED,title,path UNINDEXED,line UNINDEXED,body)')
@@ -170,7 +159,7 @@ class FeaturePolicies(unittest.TestCase):
                                      ('doc','docs/safe.md','secret documentation')]:
                 db.execute('INSERT INTO search VALUES(?,?,?,?,?)', (kind, 'Fixture', path, 1, body))
             db.commit()
-        result = subprocess.run([sys.executable, str(tools / 'context_index.py'), 'search', 'secret', '--limit', '1'],
+        result = subprocess.run(cli_command(self.root, 'context_index', 'search', 'secret', '--limit', '1'),
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('documentation', result.stdout)
@@ -178,18 +167,17 @@ class FeaturePolicies(unittest.TestCase):
         self.assertNotIn('history', result.stdout)
 
     def test_demo_policy_arms_build_identical_indexes_without_domain_modules(self):
-        import context_snapshot as snapshot
+        from stratumkb import context_snapshot as snapshot
         demo = self.root / 'demo'
         context_demo.create(demo)
-        script = context_demo.ROOT / 'tools/context_snapshot.py'
         frozen = self.root / 'snapshot'
-        command = [sys.executable, str(script)]
+        command = cli_command(self.root, 'context_snapshot')
         subprocess.run([*command, 'freeze', str(frozen), '--knowledge', str(demo / 'knowledge'),
-                        '--source', str(demo / 'source')], check=True, capture_output=True)
+                        '--source', str(demo / 'source'), '--tool-wheel', str(tool_wheel())], check=True, capture_output=True)
         arms = []
         for name in ('full', 'off'):
             arm = self.root / name
-            subprocess.run([*command, 'prepare', str(frozen), str(arm), '--features', name],
+            subprocess.run([*command, 'prepare', str(frozen), str(arm), '--features', name, '--environment-root', str(self.root / 'environments')],
                            check=True, capture_output=True)
             arms.append(snapshot.verify(arm))
             self.assertFalse((arm / 'workspace/knowledge/tools/context_unreal_engine.py').exists())
@@ -197,7 +185,7 @@ class FeaturePolicies(unittest.TestCase):
                          {'knowledge/context/features.json'})
 
     def test_metadata_routes_keep_enabled_contributors(self):
-        import context_research_routes as routes
+        from stratumkb import context_research_routes as routes
         self.policy({'code_links': False})
         (self.root / 'context/metadata-current.json').write_text('{}')
         with patch.object(routes.context_metadata, 'search', return_value='class:/Script/Test.HUD'):

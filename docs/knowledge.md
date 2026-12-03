@@ -1,6 +1,6 @@
 # Knowledge
 
-Authored JSON records preserve engineering judgments and research; generated metadata preserves mechanically extracted definitions and observations. Neither replaces authoritative original evidence. Schema version 1 is enforced by `tools/context_knowledge.py`; `tools/context_author.py` provides drafts and focused validation. There is no separate JSON Schema file.
+Authored JSON records preserve engineering judgments and research; generated metadata preserves mechanically extracted definitions and observations. Neither replaces authoritative original evidence. Schema version 1 is enforced by `src/stratumkb/context_knowledge.py`; `src/stratumkb/context_author.py` provides drafts and focused validation. There is no separate JSON Schema file.
 
 ## Types and taxonomy
 
@@ -36,7 +36,7 @@ History records may `supersedes: [{"id": "question:old", "reason": "Resolved und
 
 Pinned source objects have exactly `path`, `anchor`, `sha256`; unpinned objects have exactly `path`, `anchor`. Paths follow [workspace rules](architecture.md#configuration-and-extension). Anchors are unique literal substrings, normalized for BOM and line endings during location. Hashes pin the entire original byte stream, not the anchor alone. A text citation must use an allowed suffix and fit the 2 MiB read limit; supported index suffixes are broader than citation suffixes.
 
-`context_author.py ref PATH ANCHOR` computes a pin and reports its line after checking uniqueness. `--unpinned` creates a route or implementation lead. Do not hand-generate hashes or copy a current hash over a stale pin without reviewing the evidence. During catalog build, historical pinned hash mismatch can remain represented; focused strict checks reject stale selected references. Generated catalog fields such as resolved line and build-time hash are not authored fields.
+`stratum author ref PATH ANCHOR` computes a pin and reports its line after checking uniqueness. `--unpinned` creates a route or implementation lead. Do not hand-generate hashes or copy a current hash over a stale pin without reviewing the evidence. During catalog build, historical pinned hash mismatch can remain represented; focused strict checks reject stale selected references. Generated catalog fields such as resolved line and build-time hash are not authored fields.
 
 ## Valid examples
 
@@ -65,9 +65,9 @@ The exact fixture hash is only valid for unchanged demo documentation; use `ref`
 ## Authoring workflow
 
 1. Retrieve related records with `goal` and `history`. Preserve reusable mechanisms, controlled observations, negative/inconclusive results, limitations and actionable unknowns. Ordinary source facts, mechanically extractable inventories and routine checks rarely justify new records.
-2. Stabilize source files and scope first. Run `python3 tools/context_author.py types` or `template finding finding:retry-result` once to obtain the exact field shape; fill placeholders without adding unsupported fields.
-3. Construct references with `python3 tools/context_author.py ref source/src/retry.py 'def retry_delay'`. Capture originals for experiments before authoring findings.
-4. Run `python3 tools/context_author.py check context/knowledge/bounded-retries.json context/knowledge/retry-runtime.json`. This validates selected records and their forward evidence/supersession links in memory, and strictly checks selected references without publishing. It does not prove whole-catalog consistency or strictly check every linked record's historical pins.
-5. Review the claim against originals, then run `python3 tools/context_index.py build` and `python3 tools/context_index.py check` once for the coherent batch. Inspect `show capability:bounded-retries` and its evidence. Commit authored inputs, not generated projections.
+2. Stabilize source files and scope first. Run `stratum author types` or `template finding finding:retry-result` once to obtain the exact field shape; fill placeholders without adding unsupported fields.
+3. Construct references with `stratum author ref source/src/retry.py 'def retry_delay'`. Capture originals for experiments before authoring findings.
+4. Run `stratum author check context/knowledge/bounded-retries.json context/knowledge/retry-runtime.json`. This validates selected records and their forward evidence/supersession links in memory, and strictly checks selected references without publishing. It does not prove whole-catalog consistency or strictly check every linked record's historical pins.
+5. Review the claim against originals, then run `stratum build` and `stratum check` once for the coherent batch. Inspect `show capability:bounded-retries` and its evidence. Commit authored inputs, not generated projections.
 
 Keep evaluation-generated knowledge in the isolated trial until comparison is complete. Never weaken schema requirements to publish a speculative result.

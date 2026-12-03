@@ -8,16 +8,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from importlib.resources import files, as_file
 
-from context_paths import PROFILE_VARIABLE, SOURCE_ROOT_VARIABLE, checkout_environment
-from context_snapshot import GENERATED, KNOWLEDGE, SOURCE
+from .context_paths import PROFILE_VARIABLE, SOURCE_ROOT_VARIABLE, checkout_environment, outside_installation
+from .context_snapshot import GENERATED, KNOWLEDGE, SOURCE
 
 
-ROOT = Path(__file__).resolve().parents[1]
-RUNTIME_TOOLS = (
-    'context_author.py', 'context_index.py', 'context_knowledge.py',
-    'context_paths.py', 'context_snapshot.py', 'context_features.py',
-)
 
 
 def commit_fixture(repo):
@@ -41,20 +37,18 @@ def create(destination):
     Publish by renaming the staged directory and return the resolved destination.
     Reject an existing destination; failed staging is cleaned automatically.
     """
-    destination = destination.resolve()
+    destination = outside_installation(destination)
     if destination.exists():
         raise ValueError(f'Destination already exists: {destination}')
     destination.parent.mkdir(parents=True, exist_ok=True)
-    fixtures = ROOT / 'fixtures/demo'
+    resources = files('stratumkb').joinpath('resources/demo')
     with tempfile.TemporaryDirectory(prefix='.stratumkb-demo-', dir=destination.parent) as directory:
         stage = Path(directory) / 'demo'
         knowledge = stage / KNOWLEDGE
         source = stage / SOURCE
-        shutil.copytree(fixtures / 'knowledge', knowledge)
-        shutil.copytree(fixtures / 'source', source)
-        (knowledge / 'tools').mkdir()
-        for name in RUNTIME_TOOLS:
-            shutil.copy2(ROOT / 'tools' / name, knowledge / 'tools' / name)
+        with as_file(resources) as fixtures:
+            shutil.copytree(fixtures / 'knowledge', knowledge)
+            shutil.copytree(fixtures / 'source', source)
         ignored = ['__pycache__/', '/context/metadata-*', '/context/.metadata-*']
         ignored.extend('/' + path for path in sorted(GENERATED))
         (knowledge / '.gitignore').write_text('\n'.join(ignored) + '\n', encoding='utf-8')
@@ -62,20 +56,20 @@ def create(destination):
             commit_fixture(repo)
         env = checkout_environment(source)
         for command in ('build', 'check'):
-            subprocess.run([sys.executable, 'tools/context_index.py', command],
+            subprocess.run([sys.executable, '-m', 'stratumkb', '--knowledge-root', str(knowledge), command],
                            cwd=knowledge, env=env, check=True)
         stage.rename(destination)
     return destination
 
 
-def main():
+def main(argv=None):
     """Create the requested demo and print shell commands for using its checkouts.
 
     Exit nonzero on invalid destinations, I/O errors or failed Git/index commands.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('destination', type=Path)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         destination = create(args.destination)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
@@ -83,8 +77,6 @@ def main():
     print(f'cd {shlex.quote(str(destination / KNOWLEDGE))}')
     print(f'export {PROFILE_VARIABLE}=engineering')
     print(f'export {SOURCE_ROOT_VARIABLE}={shlex.quote(str(destination / SOURCE))}')
-    print(f'{shlex.quote(sys.executable)} tools/context_index.py search retry_delay --kind source')
+    print(f'{shlex.quote(sys.executable)} -m stratumkb --knowledge-root {shlex.quote(str(destination / KNOWLEDGE))} search retry_delay --kind source')
 
 
-if __name__ == '__main__':
-    main()

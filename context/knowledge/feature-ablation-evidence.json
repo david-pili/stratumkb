@@ -3,29 +3,29 @@
   "id": "evidence:feature-ablation-invariants",
   "title": "Feature ablation evidence boundaries",
   "summary": "Feature ablation requires separate checks for evidence identity across arms and evidence integrity within enabled results.",
-  "scope": "StratumKB feature-trials implementation at a6971db and its synthetic fixtures. Static source/test inspection; not a private-corpus replay, agent performance measurement or guarantee of shell isolation. Recheck pins and rerun focused tests after implementation changes.",
+  "scope": "StratumKB 0.1.0 package migration and current synthetic fixtures, reviewed against source and passing policy-arm/history checks. The feature-trials mechanism originated at a6971db. Static source/test inspection; not a private-corpus replay, agent performance measurement or guarantee of shell isolation. Recheck pins and rerun focused tests after implementation changes.",
   "kind": "observation",
   "mode": "static",
   "sources": [
     {
-      "path": "tools/context_snapshot.py",
+      "path": "src/stratumkb/context_snapshot.py",
       "anchor": "    before_policy = inventory(workspace)",
-      "sha256": "75b3a587283a93ddfa844f718ea9fb02e532c69602676f4c4cd5e0e063cd5bcf"
+      "sha256": "429216dfa527fe016c9e7bce31c580cc8be15f52c1651d2fd798ccb26cd10d8f"
     },
     {
-      "path": "tools/context_knowledge.py",
+      "path": "src/stratumkb/context_knowledge.py",
       "anchor": "                # Keep source checks independent of history assistance.",
-      "sha256": "fc6d4b9dc07adbc0993c00159b92ce93b47d563a27dc651513e17d32fa695f2f"
+      "sha256": "1b9cd24030c854a924699077351fb3d473d8233d2fc9ed8eb3a126420173de3a"
     },
     {
       "path": "tools/test_context_features.py",
       "anchor": "    def test_exact_only_history_and_safeguards(self):",
-      "sha256": "82708578116f829faf319c2a5a37856e12afee512860486ed8af5eb9f3dceb1e"
+      "sha256": "8673557e39b29f0a0d0efab40a2cf54bec5054d05c86c3676cd41d1e65afb02c"
     },
     {
       "path": "tools/test_context_features.py",
       "anchor": "    def test_demo_policy_arms_build_identical_indexes_without_domain_modules(self):",
-      "sha256": "82708578116f829faf319c2a5a37856e12afee512860486ed8af5eb9f3dceb1e"
+      "sha256": "8673557e39b29f0a0d0efab40a2cf54bec5054d05c86c3676cd41d1e65afb02c"
     }
   ]
 }

@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "id": "evidence:trial-runtime-lifecycle",
+  "title": "Separate captured trial toolchains from disposable runtime environments — source evidence",
+  "summary": "Schema-2 trials preserve tool identity as captured wheel bytes, version and digest while creating a fresh virtualenv at its final external path; snapshot verification covers artifacts and workspace inventories, with live environment integrity remaining outside that check.",
+  "scope": "StratumKB 0.1.0 schema-2 full-trial lifecycle, inspected statically in implementation, synthetic test definitions and the evaluation contract. Legacy schema-1 replay and source-only trials have separate paths. No new environment-mutation experiment, runner-isolation guarantee, cross-platform validation or productivity measurement is claimed.",
+  "kind": "observation",
+  "mode": "static",
+  "sources": [
+    {
+      "path": "src/stratumkb/context_snapshot.py",
+      "anchor": "def capture_wheel(stage, wheel):",
+      "sha256": "429216dfa527fe016c9e7bce31c580cc8be15f52c1651d2fd798ccb26cd10d8f"
+    },
+    {
+      "path": "src/stratumkb/context_snapshot.py",
+      "anchor": "def create_environment(args, wheel):",
+      "sha256": "429216dfa527fe016c9e7bce31c580cc8be15f52c1651d2fd798ccb26cd10d8f"
+    },
+    {
+      "path": "src/stratumkb/context_snapshot.py",
+      "anchor": "def verify_toolchain(directory, manifest):",
+      "sha256": "429216dfa527fe016c9e7bce31c580cc8be15f52c1651d2fd798ccb26cd10d8f"
+    },
+    {
+      "path": "src/stratumkb/context_snapshot.py",
+      "anchor": "def publish(args, operation):",
+      "sha256": "429216dfa527fe016c9e7bce31c580cc8be15f52c1651d2fd798ccb26cd10d8f"
+    },
+    {
+      "path": "tools/test_installation.py",
+      "anchor": "    def test_captured_wheel_external_environment_and_candidate_selection(self):",
+      "sha256": "1db9395f92e7c54cb85d62903c943ce5c8f243b718d67705c1600a8c6ee8f90c"
+    },
+    {
+      "path": "docs/evaluation.md",
+      "anchor": "Expose only the selected arm's workspace and its external runtime environment",
+      "sha256": "0a67e37d55afca422373ae0fea510b60eb2f4919822f68171c11ef5e01caacb0"
+    }
+  ]
+}

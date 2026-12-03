@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from context_code_refs import SOURCE_FILES, references
-from context_paths import MOD_ROOT_VARIABLE, PROFILE_VARIABLE
-from context_research_routes import metadata_leads, metadata_query
+from stratumkb.context_code_refs import SOURCE_FILES, references
+from stratumkb.context_paths import MOD_ROOT_VARIABLE, PROFILE_VARIABLE
+from stratumkb.context_research_routes import metadata_leads, metadata_query
 
 
 class CodeReferenceTests(unittest.TestCase):
@@ -65,7 +65,7 @@ engine.find("/Script/UMG.WidgetBlueprintLibrary")
 
     def test_metadata_drift_withholds_candidates(self):
         (self.root / 'context/metadata-current.json').write_text('{}')
-        with patch('context_research_routes.context_metadata.search',
+        with patch('stratumkb.context_research_routes.context_metadata.search',
                    return_value='Source drift; current-source pointers withheld.\nclass:/Script/AIModule.AIController\n'):
             self.assertNotIn('class:/Script/', metadata_leads(self.root, 'modify NPC detection'))
 

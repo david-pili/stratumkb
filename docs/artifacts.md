@@ -4,7 +4,7 @@ Engineering artifacts are preserved inputs to extraction and research. This cont
 
 ## Existing collection and consolidation
 
-`tools/consolidate_game_metadata.py` inventories local tar.gz archives, validates members without using archive extraction APIs, hashes bytes, classifies known outputs, stages originals and archives, writes a provenance manifest, verifies it and publishes without replacing an existing destination. Commands are `inventory`, `build`, `verify`; `--plan PATH --destination PATH` selects a separate capture corpus. Use `--help` before restoring inputs; invoking legacy defaults assumes archives at the tool's knowledge root, not the shell directory.
+`src/stratumkb/consolidate_game_metadata.py` inventories local tar.gz archives, validates members without using archive extraction APIs, hashes bytes, classifies known outputs, stages originals and archives, writes a provenance manifest, verifies it and publishes without replacing an existing destination. Commands are `inventory`, `build`, `verify`; `--plan PATH --destination PATH` selects a separate capture corpus. Use `--help` before restoring inputs; invoking legacy defaults assumes archives at the explicitly selected knowledge root, not the shell directory.
 
 Legacy defaults are `start.tar.gz`, `ingame.tar.gz`, `modded.tar.gz` and `reference/game-metadata/stalker2/`. There are no such archives in this distribution. Known categories include Lua types, C++ headers, UHT headers, SDKs, reflection JMAP, USMAP, object/actor dumps and logs. Unknown files are preserved under capture originals. Classifying/preserving an artifact does not mean a structured extractor supports it.
 
@@ -20,7 +20,7 @@ Legacy manifests contain historical STALKER 2-specific attribution and some fixe
 
 ## Structured extraction
 
-`tools/context_metadata.py` consumes selected reflection JMAP definitions and UObject text observations. It currently requires all three legacy JMAP capture associations under `builds/unverified-captures/captures/`; missing object dumps are explicit coverage gaps. New consolidation plans and alternative destinations do **not** automatically become queryable metadata. This is a current integration gap, not a generic adapter interface.
+`src/stratumkb/context_metadata.py` consumes selected reflection JMAP definitions and UObject text observations. It currently requires all three legacy JMAP capture associations under `builds/unverified-captures/captures/`; missing object dumps are explicit coverage gaps. New consolidation plans and alternative destinations do **not** automatically become queryable metadata. This is a current integration gap, not a generic adapter interface.
 
 Extraction streams large containers, preserves property variants and exact source locators (JSON pointers or byte/line spans), hashes canonical projection records, and separates definition and instance lanes. Qualified definition identity differs from capture-scoped instance addresses. Capture-local address membership is not a dependency or call edge. Type/header/SDK preservation does not imply parsing, compilation or runtime correctness.
 

@@ -2,7 +2,7 @@
 
 This checkout is a colocated engineering knowledge workspace for developing
 StratumKB. It reuses the existing tools and schemas; no separate checkout,
-external source root or domain corpus is required.
+external source root or domain corpus is required. The application itself is installed in an external virtualenv.
 
 `context/workspace.json` selects the project overview, objectives, agent
 instructions, roadmap, documentation, planning, implementation, tests and a
@@ -16,13 +16,14 @@ Run these commands from this checkout, setting the engineering profile for
 each process so an inherited domain profile cannot change the workflow:
 
 ```sh
-python3 tools/context_tooldocs.py
-python3 tools/context_tooldocs.py --check
-STRATUMKB_PROFILE=engineering python3 tools/context_index.py build
-STRATUMKB_PROFILE=engineering python3 tools/context_index.py check
-STRATUMKB_PROFILE=engineering python3 tools/context_index.py search engineering_files --kind source --limit 3 --chars 600
-STRATUMKB_PROFILE=engineering python3 tools/context_index.py search supersession --kind doc --limit 3 --chars 600
-STRATUMKB_PROFILE=engineering python3 tools/context_index.py search 'resolve portable' --kind doc --limit 3 --chars 600
+export STRATUMKB_KNOWLEDGE_ROOT="$(pwd -P)"
+stratum tooldocs
+stratum tooldocs --check
+STRATUMKB_PROFILE=engineering stratum build
+STRATUMKB_PROFILE=engineering stratum check
+STRATUMKB_PROFILE=engineering stratum search engineering_files --kind source --limit 3 --chars 600
+STRATUMKB_PROFILE=engineering stratum search supersession --kind doc --limit 3 --chars 600
+STRATUMKB_PROFILE=engineering stratum search 'resolve portable' --kind doc --limit 3 --chars 600
 ```
 
 Use `check` before the first indexed reuse; reuse that result while inputs
@@ -33,12 +34,12 @@ The configuration and future authored records are versioned.
 
 ## Function documentation
 
-Production `tools/*.py` functions, methods, classes and modules carry source
+Production `src/stratumkb/*.py` functions, methods, classes and modules carry source
 docstrings. Document purpose, meaningful inputs/outputs, side effects, failure
 conditions and applicability limits; simple helpers need only a short summary.
 Tests and fixtures are outside this documentation coverage.
 
-`python3 tools/context_tooldocs.py` parses these files using Python's AST
+`stratum tooldocs` parses these files using Python's AST
 without importing or executing them, and atomically writes the ignored
 `context/tooling-reference.md`. It includes module summaries, qualified names
 (including nested functions), normalized signatures, docstrings, source paths
@@ -57,13 +58,13 @@ Generated output is stable across checkout locations for identical sources
 and the same Python version. AST signature formatting can differ between
 Python versions; regenerate with the current interpreter in that case. Source
 links are relative to the Markdown file, with `#L` definition-line fragments;
-use the printed repository path and line with `context_index.py read` to
+use the printed repository path and line with `stratum read` to
 inspect originals. The reference is static documentation and cannot establish
 runtime behavior or installed-build compatibility. It uses existing document
 search and creates no authored capability or finding records.
 
 This reference is a local development resource, not a demo runtime dependency.
-For snapshot evaluation of this self-KB, generate and check the ignored
+For snapshot evaluation of this self-KB, supply the built wheel with `--tool-wheel PATH`, generate and check the ignored
 reference for the selected committed sources before freezing, explicitly
 include it with `--include-knowledge context/tooling-reference.md`, and check
 it in the prepared workspace before reuse. Snapshot preparation rebuilds the
@@ -85,8 +86,8 @@ for other objectives. A retrieval miss does not establish absent functionality.
 When an investigation yields a reusable mechanism, controlled result,
 meaningful failure or actionable unknown, retrieve related work first and
 preserve the discovery in `context/knowledge/`. Create a small taxonomy when
-the first record warrants one, generate references with `context_author.py
-ref`, and validate records with `context_author.py check` before publishing.
+the first record warrants one, generate references with `stratum author
+ref`, and validate records with `stratum author check` before publishing.
 Follow [knowledge authoring](knowledge.md#authoring-workflow) for exact
 schemas and evidence rules. Avoid duplicating documentation as research.
 

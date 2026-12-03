@@ -36,7 +36,7 @@ root-based calling convention and enforce policy switches themselves.
 | `domain` | `cvar_lookup`, `subsystem_discovery`, `metadata_retrieval`, `code_links`, `objective_routes` | `cvar`, `subsystem`, metadata search/detail/resolve, `metadata-code`, optional objective routing |
 
 ```sh
-STRATUMKB_PROFILE=engineering python3 tools/context_index.py features --json
+STRATUMKB_PROFILE=engineering stratum features --json
 ```
 
 Inspection reports declared switches, profile availability and effective
@@ -66,10 +66,10 @@ Use the [snapshot workflow](evaluation.md) to freeze source and knowledge once,
 then prepare independent arms:
 
 ```sh
-python3 tools/context_snapshot.py prepare ./snapshot ./full --features full
-python3 tools/context_snapshot.py prepare ./snapshot ./off --features off
-python3 tools/context_snapshot.py prepare ./snapshot ./selected --features ./policy.json
-python3 tools/context_snapshot.py verify ./selected
+stratum snapshot prepare ./snapshot ./full --features full
+stratum snapshot prepare ./snapshot ./off --features off
+stratum snapshot prepare ./snapshot ./selected --features ./policy.json
+stratum snapshot verify ./selected
 ```
 
 Preparation materializes a complete resolved `context/features.json`. Without

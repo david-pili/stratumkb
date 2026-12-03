@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "finding:trial-runtime-lifecycle",
+  "title": "Separate captured trial toolchains from disposable runtime environments",
+  "summary": "Recreate trial environments from the selected captured wheel at permanent external paths, independently of staged project publication. Clean only the environment owned by failed preparation. Re-establish live runner identity when needed because snapshot verification can succeed without the disposable environment being present.",
+  "scope": "StratumKB 0.1.0 schema-2 full-trial lifecycle, inspected statically in implementation, synthetic test definitions and the evaluation contract. Legacy schema-1 replay and source-only trials have separate paths. No new environment-mutation experiment, runner-isolation guarantee, cross-platform validation or productivity measurement is claimed.",
+  "claim": "Schema-2 trials preserve tool identity as captured wheel bytes, version and digest while creating a fresh virtualenv at its final external path; snapshot verification covers artifacts and workspace inventories, with live environment integrity remaining outside that check.",
+  "target": null,
+  "build": null,
+  "validation": "supported",
+  "evidence": [
+    "evidence:trial-runtime-lifecycle"
+  ],
+  "aliases": [
+    "snapshot wheel virtualenv lifetime",
+    "reproduce snapshot toolchain",
+    "virtualenv final path",
+    "snapshot runtime integrity",
+    "moving trial virtualenvs"
+  ]
+}

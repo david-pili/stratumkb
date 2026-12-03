@@ -5,20 +5,25 @@ Compare two fresh agent sessions on the same task. Freeze both starting checkout
 From the StratumKB checkout, create the synthetic demo and prepare the baseline. Use a new controller directory for each comparison.
 
 ```sh
-python3 tools/context_demo.py ./demo
-python3 tools/context_snapshot.py freeze ./demo/snapshot \
-  --knowledge ./demo/knowledge --source ./demo/source
-python3 tools/context_snapshot.py prepare ./demo/snapshot ./demo/baseline
-python3 tools/context_snapshot.py verify ./demo/baseline
+stratum demo ./demo
+stratum snapshot freeze ./demo/snapshot \
+  --knowledge ./demo/knowledge --source ./demo/source \
+  --tool-wheel /absolute/path/to/stratumkb-0.1.0-py3-none-any.whl
+stratum snapshot prepare ./demo/snapshot ./demo/baseline
+stratum snapshot verify ./demo/baseline
 ```
 
 Use `--knowledge-ref` and `--source-ref` to pin specific commits. For local inputs needed by a task, freeze each ignored original explicitly with `--include-knowledge` or `--include-source`. Generated text indexes are built separately in each arm.
 
 For a knowledge-only project, omit `--source` when freezing. The snapshot and prepared trial contain only `workspace/knowledge/`; preparation builds and checks the index without an external source environment variable. `--include-source` requires a source checkout.
 
-Prepare the candidate from the same snapshot with `--patch PATH` and one `--allow-change PATH` per reviewed feature file. Candidate paths are relative to the knowledge checkout. For example, a patch that changes only retrieval code uses `--allow-change tools/context_index.py`. Verify the candidate and compare both manifests before launch.
+New snapshots use schema 2 and capture an explicitly selected wheel under `toolchain/`, separate from project data. The manifest records its package version and SHA-256. Full trial preparation creates a fresh external virtualenv under `~/.local/share/stratum/trial-venvs`, or under `--environment-root PATH`. Environments must be outside the snapshot, trial workspace, and current installation. The wheel installs offline with no dependencies. Environments are created at permanent paths; failed preparation removes its owned environment.
 
-Copy only the selected arm's `workspace/` into an isolated environment with a fresh agent profile. Set `STRATUMKB_SOURCE_ROOT` to the trial source checkout and keep the controller, logs, private grading materials, and other arm outside the agent's visible filesystem. Allow each arm to write its own findings in its trial workspace. Keep exports outside the other arm and candidate development until after both runs.
+For a tooling candidate, build a separate wheel and use `prepare --tool-wheel CANDIDATE.whl`. The trial records the selected artifact independently of the frozen inputs. For knowledge-data changes, use `--patch PATH` and one `--allow-change PATH` per reviewed knowledge-relative file. Feature policy materialization remains separate from both code and knowledge patches.
+
+Expose only the selected arm's workspace and its external runtime environment to the runner. Set `STRATUMKB_KNOWLEDGE_ROOT` and `STRATUMKB_SOURCE_ROOT` to the selected trial paths. Do not copy or move virtualenvs; for another machine, transfer the captured inputs/wheel and prepare a new environment there. Keep the controller, grading, logs, and other arm outside the agent's visible filesystem. The environment path in the trial manifest identifies local preparation, while `verify` checks captured wheel bytes and workspace inventories without requiring that disposable environment to remain installed.
+
+Schema-1 snapshot verification and preparation retain their original captured-tools execution path for historical replay. New snapshots reject vendored runtime entry points. They do not modify historical manifests or captures.
 
 ## Compare source-only with full Stratum
 
@@ -26,17 +31,17 @@ To measure the combined contribution of Stratum tooling and accumulated knowledg
 prepare both arms from one frozen snapshot with a separate source checkout:
 
 ```sh
-python3 tools/context_snapshot.py prepare ./demo/snapshot ./demo/source-only --source-only
-python3 tools/context_snapshot.py prepare ./demo/snapshot ./demo/full-stratum
-python3 tools/context_snapshot.py verify ./demo/source-only
-python3 tools/context_snapshot.py verify ./demo/full-stratum
+stratum snapshot prepare ./demo/snapshot ./demo/source-only --source-only
+stratum snapshot prepare ./demo/snapshot ./demo/full-stratum
+stratum snapshot verify ./demo/source-only
+stratum snapshot verify ./demo/full-stratum
 ```
 
 The source-only arm contains only `workspace/source/` (or
 `workspace/stalker2-mods/` for legacy snapshots). Preparation preserves frozen
 source bytes, file modes and instructions, omits the entire knowledge checkout,
-and runs no Stratum tools or index generation. It requires a frozen snapshot
-with a separate source checkout and rejects patches and change allowlists.
+and creates no Stratum runtime environment or index. It requires a frozen snapshot
+with a separate source checkout and rejects patches, change allowlists, feature selections, replacement wheels, and environment-root overrides.
 The trial manifest records `baseline_mode: source-only`, the snapshot ID,
 `retained_source_inventory` and `omitted_knowledge_checkout`. Existing manifests
 without a baseline mode retain their full-workspace interpretation.
@@ -75,7 +80,7 @@ policy identity separately from candidate implementation changes.
 
 ## Evaluation layers and current support
 
-The workflow above is implemented in `tools/context_snapshot.py`; demo initialization is in `tools/context_demo.py`. `freeze` exports committed Git revisions and only explicitly declared ignored originals, not arbitrary dirty working-tree state. `prepare` normally rebuilds/checks generated indexes per arm, applies an optional reviewed patch restricted to allowlisted knowledge paths, and records inventories. `verify` detects inventory changes. Snapshot manifests establish starting byte identity, not semantic equivalence, agent isolation or successful engineering outcomes.
+The workflow above is implemented in `src/stratumkb/context_snapshot.py`; demo initialization is in `src/stratumkb/context_demo.py`. `freeze` exports committed Git revisions and only explicitly declared ignored originals, not arbitrary dirty working-tree state. `prepare` normally rebuilds/checks generated indexes per arm, applies an optional reviewed patch restricted to allowlisted knowledge paths, and records inventories. `verify` detects inventory changes. Snapshot manifests establish starting byte identity, not semantic equivalence, agent isolation or successful engineering outcomes.
 
 | Layer | Existing support | Required interpretation or additional work |
 | --- | --- | --- |

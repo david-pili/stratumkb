@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "finding:publication-guard-boundaries",
+  "title": "Keep preflight output checks separate from atomic publication claims",
+  "summary": "Match publication guarantees to the implementation primitive and tested conditions. Existing-target rejection and failed-staging cleanup support their scoped safeguards; concurrent-writer protection remains unestablished for the snapshot check-then-rename path. The corpus publisher uses a separate no-replace primitive.",
+  "scope": "StratumKB 0.1.0 snapshot and corpus publication paths on Linux, inspected statically with the existing-target regression definitions. No concurrent-writer race was reproduced in this knowledge-authoring task. Windows behavior, hostile filesystem changes and broader atomic-publication guarantees are outside this finding.",
+  "claim": "Preflight destination checks establish rejection of existing outputs; atomic no-replace publication is a separate property supplied by the corpus publisher's OS primitive and absent from snapshot publication's check-then-rename path.",
+  "target": null,
+  "build": null,
+  "validation": "supported",
+  "evidence": [
+    "evidence:publication-guard-boundaries"
+  ],
+  "aliases": [
+    "evaluation output overwrite",
+    "atomic output publication",
+    "preflight output check",
+    "no replace publication",
+    "publication race"
+  ]
+}

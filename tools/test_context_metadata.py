@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import context_metadata as m
+from stratumkb import context_metadata as m
 
 
 class MetadataTests(unittest.TestCase):

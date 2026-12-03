@@ -5,13 +5,10 @@ import os
 from contextlib import closing, nullcontext
 from pathlib import Path, PurePosixPath
 
-import context_knowledge as knowledge
-import context_features as features
-from context_paths import is_external_path, legacy_profile, workspace_path
+from . import context_knowledge as knowledge
+from . import context_features as features
+from .context_paths import is_external_path, legacy_profile, workspace_path
 
-ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'context'
-DB = OUT / 'reference.sqlite3'
 CONFIG = 'context/workspace.json'
 SOURCE_SUFFIXES = frozenset('c cc cpp h hpp cs go java js jsx kt lua mjs php proto py rb rs sh sql swift ts tsx vue svelte'.split())
 DOC_SUFFIXES = frozenset({'.md', '.mdx', '.rst', '.adoc'})
@@ -21,21 +18,21 @@ SKIP_DIRECTORIES = {'node_modules', '__pycache__'}
 GENERATED_INPUTS = {CONFIG, features.POLICY, *(f'context/{name}' for name in (
     'reference.sqlite3', 'sources.json', 'docs-index.tsv', 'source-map.tsv', 'cvar-prefixes.tsv',
 ))}
-SETUP = 'Run python3 tools/context_demo.py DEST for a demo, or see README.md for local inputs.'
+SETUP = 'Run stratum demo DEST for a demo, or see README.md for local inputs.'
 
 
-def require_text_inputs():
+def require_text_inputs(root):
     """Require taxonomy when records or the legacy profile need it, plus the legacy cache.
 
     Raise ValueError with setup guidance for missing inputs. Engineering text-only
     workspaces require neither a taxonomy nor any optional domain resources.
     """
     if legacy_profile():
-        from context_unreal_engine import CVAR_CACHE
+        from .context_unreal_engine import CVAR_CACHE
         needed = (knowledge.TAXONOMY, CVAR_CACHE)
     else:
-        needed = (knowledge.TAXONOMY,) if knowledge.inputs(ROOT) else ()
-    missing = [path for path in needed if not (ROOT / path).is_file()]
+        needed = (knowledge.TAXONOMY,) if knowledge.inputs(root) else ()
+    missing = [path for path in needed if not (root / path).is_file()]
     if missing:
         raise ValueError(f'Missing text index inputs: {", ".join(missing)}. {SETUP}')
 
@@ -45,15 +42,15 @@ def clean(s):
     return re.sub(r'\s+', ' ', s).strip()
 
 
-def engineering_config():
+def engineering_config(root):
     """Return raw workspace configuration bytes, or None when no config file exists."""
     try:
-        return workspace_path(ROOT, CONFIG).read_bytes()
+        return workspace_path(root, CONFIG).read_bytes()
     except FileNotFoundError:
         return None
 
 
-def engineering_files(config):
+def engineering_files(root, config):
     """Return logical-path to Path mappings for configured engineering text inputs.
 
     Parse config bytes as exactly an index_paths list, or default to local docs/.
@@ -63,7 +60,7 @@ def engineering_files(config):
     ValueError for invalid, missing, hidden or generated configured roots.
     """
     if config is None:
-        roots = ['docs'] if (ROOT / 'docs').is_dir() else []
+        roots = ['docs'] if (root / 'docs').is_dir() else []
     else:
         data = json.loads(config)
         if (not isinstance(data, dict) or set(data) != {'index_paths'}
@@ -73,7 +70,7 @@ def engineering_files(config):
         roots = data['index_paths']
     found = {}
     for logical in roots:
-        base = workspace_path(ROOT, logical)
+        base = workspace_path(root, logical)
         parts = PurePosixPath(logical).parts
         if logical in GENERATED_INPUTS or any(part.startswith('.') or part in SKIP_DIRECTORIES for part in parts):
             raise ValueError(f'Hidden or generated index path: {logical}')
@@ -94,28 +91,28 @@ def engineering_files(config):
                     continue
                 key = (PurePosixPath(logical) / path.relative_to(base).as_posix()).as_posix()
                 if key not in GENERATED_INPUTS:
-                    found[key] = workspace_path(ROOT, key)
+                    found[key] = workspace_path(root, key)
     return found
 
 
-def files(legacy, config):
+def files(root, legacy, config):
     """Return sorted logical-path/Path pairs from the active engineering or legacy discovery route."""
     if legacy:
-        from context_unreal_engine import files as domain_files
-        return sorted(domain_files(ROOT).items())
-    return sorted(engineering_files(config).items())
+        from .context_unreal_engine import files as domain_files
+        return sorted(domain_files(root).items())
+    return sorted(engineering_files(root, config).items())
 
 
-def connect():
+def connect(root):
     """Open the current text index read-only, or raise ValueError if it is missing.
 
     The caller must close the SQLite connection. Opening alone does not establish
     manifest coupling or source freshness.
     """
-    if not DB.exists():
-        raise ValueError(f'Missing text index. Run python3 tools/context_index.py build in a configured workspace. {SETUP}')
-    return sqlite3.connect(DB.resolve().as_uri() + '?mode=ro', uri=True)
-def build():
+    if not (root / 'context/reference.sqlite3').exists():
+        raise ValueError(f'Missing text index. Run stratum build in a configured workspace. {SETUP}')
+    return sqlite3.connect((root / 'context/reference.sqlite3').resolve().as_uri() + '?mode=ro', uri=True)
+def build(root):
     """Stage and publish the text index, catalog, manifest and navigation sidecars.
 
     Validate required inputs, build SQLite in a temporary sibling file, then replace
@@ -123,26 +120,26 @@ def build():
     success. Publication uses sequential replacements; checks detect interrupted
     generation coupling. Serialize builds; no build lock is acquired here.
     """
-    require_text_inputs()
-    OUT.mkdir(exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=OUT, prefix='.reference-', suffix='.sqlite3', delete=False) as staged_db:
+    require_text_inputs(root)
+    (root / 'context').mkdir(exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=(root / 'context'), prefix='.reference-', suffix='.sqlite3', delete=False) as staged_db:
         temp = Path(staged_db.name)
     try:
-        with tempfile.TemporaryDirectory(dir=OUT, prefix='.context-build-') as directory:
+        with tempfile.TemporaryDirectory(dir=(root / 'context'), prefix='.context-build-') as directory:
             staging = Path(directory)
             with closing(sqlite3.connect(temp)) as c:
-                message, sidecars = stage_index(c, staging)
+                message, sidecars = stage_index(root, c, staging)
             # The manifest commits the generation after its database and sidecars.
-            temp.replace(DB)
+            temp.replace((root / 'context/reference.sqlite3'))
             for name in (*sidecars, 'sources.json'):
-                (staging / name).replace(OUT / name)
+                (staging / name).replace((root / 'context') / name)
             if 'cvar-prefixes.tsv' not in sidecars:
-                (OUT / 'cvar-prefixes.tsv').unlink(missing_ok=True)
+                ((root / 'context') / 'cvar-prefixes.tsv').unlink(missing_ok=True)
     finally:
         temp.unlink(missing_ok=True)
     print(message)
 
-def stage_index(c, staging):
+def stage_index(root, c, staging):
     """Populate a staging SQLite connection and sidecar directory from originals.
 
     Extract contiguous searchable chunks and heuristic symbols, validate authored
@@ -152,12 +149,12 @@ def stage_index(c, staging):
     """
     legacy = legacy_profile()
     if legacy:
-        from context_unreal_engine import CVAR_CACHE, create_cvar_table, index_cvars, cvar_prefixes
+        from .context_unreal_engine import CVAR_CACHE, create_cvar_table, index_cvars, cvar_prefixes
         create_cvar_table(c)
     c.execute('CREATE VIRTUAL TABLE search USING fts5(kind UNINDEXED,title,path UNINDEXED,line UNINDEXED,body, tokenize="unicode61")')
     manifest=[]; docs=[]; modules=[]; cvcount=0
-    config = None if legacy else engineering_config()
-    for rel, p in files(legacy, config):
+    config = None if legacy else engineering_config(root)
+    for rel, p in files(root, legacy, config):
         raw=p.read_bytes(); text=raw.decode('utf-8-sig',errors='replace'); lines=text.splitlines()
         manifest.append({'path':rel,'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()})
         if legacy and rel == CVAR_CACHE:
@@ -195,7 +192,7 @@ def stage_index(c, staging):
     if config is not None:
         entries[CONFIG] = {'path': CONFIG, 'bytes': len(config), 'sha256': knowledge.digest(config),
                            'role': 'configuration'}
-    for path, entry in knowledge.build_catalog(ROOT, c, entries).items():
+    for path, entry in knowledge.build_catalog(root, c, entries).items():
         if path in entries and entries[path]['sha256'] != entry['sha256']:
             raise ValueError(f'Source changed during build: {path}')
         entries[path] = entry
@@ -223,7 +220,7 @@ def stage_index(c, staging):
     cvar_summary = f'{cvcount} CVars, ' if legacy else ''
     return f'Indexed {len(manifest)} files, {cvar_summary}{len(docs)} docs, {indexed} searchable chunks.', sidecars
 
-def check():
+def check(root):
     """Check text generation coupling, sidecars, input membership and original hashes.
 
     Print Fresh or changed paths and return False/True for fresh/stale inputs.
@@ -231,35 +228,35 @@ def check():
     This does not regenerate inputs or validate a derived function reference
     against its source; that reference requires its separate generator check.
     """
-    require_text_inputs()
-    if not (OUT / 'sources.json').is_file():
-        raise ValueError('Missing text index manifest. Run python3 tools/context_index.py build.')
-    raw = (OUT / 'sources.json').read_bytes()
+    require_text_inputs(root)
+    if not ((root / 'context') / 'sources.json').is_file():
+        raise ValueError('Missing text index manifest. Run stratum build.')
+    raw = ((root / 'context') / 'sources.json').read_bytes()
     manifest = json.loads(raw)
     if manifest.get('profile', 'stalker2') != ('unreal-engine' if legacy_profile() else 'engineering'):
         raise ValueError('STALE: workspace profile changed. Rebuild the context index.')
-    with closing(connect()) as c:
+    with closing(connect(root)) as c:
         exists = c.execute("SELECT 1 FROM sqlite_master WHERE name = 'snapshot'").fetchone()
         if not exists or c.execute('SELECT manifest_sha256 FROM snapshot').fetchone() != (knowledge.digest(raw),):
             raise ValueError('STALE: database/manifest generation mismatch. Rebuild the context index.')
     for name, sha in manifest['sidecars'].items():
-        path = OUT / name
+        path = (root / 'context') / name
         if not path.is_file() or knowledge.digest(path.read_bytes()) != sha:
             raise ValueError(f'STALE: sidecar/manifest mismatch ({name}). Rebuild the context index.')
 
     entries = manifest['inputs']
     old = {e['path']: e['sha256'] for e in entries}
     legacy = legacy_profile()
-    config = None if legacy else engineering_config()
-    paths = {rel for rel, _ in files(legacy, config)}
+    config = None if legacy else engineering_config(root)
+    paths = {rel for rel, _ in files(root, legacy, config)}
     if config is not None:
         paths.add(CONFIG)
-    paths.update(p.relative_to(ROOT).as_posix() for p in knowledge.inputs(ROOT))
+    paths.update(p.relative_to(root).as_posix() for p in knowledge.inputs(root))
     paths.update(entry['path'] for entry in entries if entry.get('role') == 'citation')
     current = {}
     for rel in paths:
         try:
-            current[rel] = knowledge.digest(knowledge.workspace_path(ROOT, rel).read_bytes())
+            current[rel] = knowledge.digest(knowledge.workspace_path(root, rel).read_bytes())
         except (OSError, ValueError):
             continue
     changed = sorted(k for k in old.keys() | current.keys() if old.get(k) != current.get(k))
@@ -267,13 +264,13 @@ def check():
     return bool(changed)
 
 
-def indexed_external_sources(connection):
+def indexed_external_sources(root, connection):
     """Return external input hashes after checking database/manifest generation coupling.
 
     Raise ValueError on a mismatched generation. These recorded hashes still need
     comparison with original bytes before returning trusted external excerpts.
     """
-    raw = (OUT / 'sources.json').read_bytes()
+    raw = ((root / 'context') / 'sources.json').read_bytes()
     if connection.execute('SELECT manifest_sha256 FROM snapshot').fetchone() != (knowledge.digest(raw),):
         raise ValueError('Index generation mismatch. Run build and check before using source routes.')
     return {entry['path']: entry['sha256'] for entry in json.loads(raw)['inputs']
@@ -291,7 +288,7 @@ def packet_budget(value):
 
 
 
-def main():
+def main(root, argv=None):
     """Parse and dispatch generic index/retrieval commands and optional domain commands.
 
     Build/check mutate or verify projections; search/read and catalog commands
@@ -303,7 +300,7 @@ def main():
     q=sp.add_parser('features'); q.add_argument('--json', action='store_true')
     kinds = ['doc', 'source', 'notes']
     if legacy_profile():
-        from context_unreal_engine import add_commands
+        from .context_unreal_engine import add_commands
         add_commands(sp)
         kinds.append('cvar')
     q=sp.add_parser('search'); q.add_argument('query'); q.add_argument('--kind',choices=kinds); q.add_argument('--limit',type=int,default=5); q.add_argument('--chars',type=int,default=850)
@@ -315,9 +312,9 @@ def main():
     q=sp.add_parser('context'); q.add_argument('query'); q.add_argument('--target-build')
     q.add_argument('--budget',type=packet_budget,default=knowledge.OUTPUT_LIMIT)
     q.add_argument('--exclude',action='extend',nargs='+',default=[],metavar='ID')
-    a=ap.parse_args()
+    a=ap.parse_args(argv)
     if a.cmd == 'features':
-        report = features.inspect(ROOT)
+        report = features.inspect(root)
         print(json.dumps(report, indent=2) if a.json else '\n'.join(
             f'{key}: declared={report["declared"][key]} effective={value} available={report["available"][key]}'
             for key, value in report['effective'].items()))
@@ -328,55 +325,55 @@ def main():
             'metadata-code': 'code_links', 'metadata-search': 'metadata_retrieval',
             'metadata-detail': 'metadata_retrieval', 'metadata-resolve': 'metadata_retrieval'}
     if a.cmd in gate:
-        features.require(ROOT, gate[a.cmd])
+        features.require(root, gate[a.cmd])
     if a.cmd == 'show' and knowledge.record_type(a.id) in knowledge.HISTORY_TYPES:
-        features.require(ROOT, 'research_history')
-    if a.cmd == 'goal' and not any(features.enabled(ROOT, key) for key in
+        features.require(root, 'research_history')
+    if a.cmd == 'goal' and not any(features.enabled(root, key) for key in
                                   ('exact_lookup', 'objective_matching', 'objective_routes')):
         raise ValueError('Feature disabled: goal retrieval (context/features.json).')
     if a.cmd.startswith('metadata-'):
-        import context_metadata as metadata
-        if a.cmd == 'metadata-build' or not (ROOT / 'context/metadata-current.json').is_file():
-            if not (ROOT / metadata.MANIFEST).is_file():
+        from . import context_metadata as metadata
+        if a.cmd == 'metadata-build' or not (root / 'context/metadata-current.json').is_file():
+            if not (root / metadata.MANIFEST).is_file():
                 raise ValueError(f'Missing metadata inputs: {metadata.MANIFEST}. '
                                  'See examples/unreal-engine.md for attaching a local corpus.')
         if a.cmd in ('metadata-build', 'metadata-check'):
-            marker = metadata.build(ROOT) if a.cmd == 'metadata-build' else metadata.check(ROOT)
+            marker = metadata.build(root) if a.cmd == 'metadata-build' else metadata.check(root)
             print(f'Metadata {a.cmd[9:]} verified: {sum(marker["counts"].values())} original records; {marker["logical_sha256"]}')
         else:
-            result = (metadata.search(ROOT, a.query, a.capture, a.lane, a.kind, a.class_name) if a.cmd == 'metadata-search'
-                      else metadata.code_links(ROOT, a.id, a.capture) if a.cmd == 'metadata-code'
-                      else metadata.detail(ROOT, a.id, a.capture, a.offset, a.cmd == 'metadata-resolve'))
+            result = (metadata.search(root, a.query, a.capture, a.lane, a.kind, a.class_name) if a.cmd == 'metadata-search'
+                      else metadata.code_links(root, a.id, a.capture) if a.cmd == 'metadata-code'
+                      else metadata.detail(root, a.id, a.capture, a.offset, a.cmd == 'metadata-resolve'))
             sys.stdout.buffer.write(result.encode('utf-8'))
         return
-    if a.cmd=='build': build(); return
-    if a.cmd=='check': raise SystemExit(check())
+    if a.cmd=='build': build(root); return
+    if a.cmd=='check': raise SystemExit(check(root))
     if a.cmd=='read':
         if a.line<1 or not 1<=a.lines<=200: raise SystemExit('Use positive line and 1..200 lines')
-        p = workspace_path(ROOT, a.path)
+        p = workspace_path(root, a.path)
         result = knowledge.read_text(p, knowledge.READ_LIMIT)
         if result is None or not result[1]:
             raise ValueError('Source exceeds the read budget or changed during the read.')
         raw = result[0]
-        if is_external_path(a.path) and DB.is_file():
-            with closing(connect()) as connection:
-                expected = indexed_external_sources(connection).get(a.path)
+        if is_external_path(a.path) and (root / 'context/reference.sqlite3').is_file():
+            with closing(connect(root)) as connection:
+                expected = indexed_external_sources(root, connection).get(a.path)
             if expected is not None and knowledge.digest(raw) != expected:
                 raise ValueError(f'Source changed [{a.path}]. {knowledge.REBUILD}')
         for n,l in enumerate(raw.decode('utf-8', errors='replace').splitlines(),1):
             if a.line<=n<a.line+a.lines: print(f'{n}: {l}')
         return
     needs_index = not (a.cmd == 'context' and not any(
-        features.enabled(ROOT, key) for key in ('exact_lookup', 'objective_matching', 'research_history',
+        features.enabled(root, key) for key in ('exact_lookup', 'objective_matching', 'research_history',
                                                'cvar_lookup')))
-    with closing(connect()) if needs_index else nullcontext(None) as c:
+    with closing(connect(root)) if needs_index else nullcontext(None) as c:
         if a.cmd == 'subsystem':
-            from context_subsystem import discover
+            from .context_subsystem import discover
 
-            print(discover(ROOT, c, a.query, a.group, a.role, a.limit, a.offset))
+            print(discover(root, c, a.query, a.group, a.role, a.limit, a.offset))
         elif a.cmd in ('goal', 'show', 'history', 'context'):
             target = a.id if a.cmd == 'show' else a.query
-            report = knowledge.query(ROOT, c, a.cmd, target, getattr(a, 'limit', 3),
+            report = knowledge.query(root, c, a.cmd, target, getattr(a, 'limit', 3),
                                      budget=getattr(a, 'budget', knowledge.OUTPUT_LIMIT),
                                      exclude=[key.casefold() for key in getattr(a, 'exclude', []) if key],
                                      target_build=getattr(a, 'target_build', None))
@@ -393,15 +390,15 @@ def main():
             query=' AND '.join('"'+t+'"' for t in terms)
             sql='SELECT kind,title,path,line,snippet(search,4,"[", "]", " ... ",48) FROM search WHERE search MATCH ?'
             params=[query]
-            if not features.enabled(ROOT, 'cvar_lookup'):
+            if not features.enabled(root, 'cvar_lookup'):
                 sql += " AND kind != 'cvar'"
-            if not features.enabled(ROOT, 'research_history'):
+            if not features.enabled(root, 'research_history'):
                 sql += " AND path NOT IN (SELECT path FROM knowledge WHERE id != 'taxonomy' AND id NOT LIKE 'capability:%')"
             if a.kind: sql+=' AND kind=?'; params.append(a.kind)
             sql+=' ORDER BY bm25(search),path,CAST(line AS INTEGER) LIMIT ?'; params.append(a.limit)
             rows=c.execute(sql,params).fetchall()
-            external_sources = indexed_external_sources(c) if any(is_external_path(row[2]) for row in rows) else {}
-            source_check = knowledge.SourceCheck(ROOT)
+            external_sources = indexed_external_sources(root, c) if any(is_external_path(row[2]) for row in rows) else {}
+            source_check = knowledge.SourceCheck(root)
             withheld = set()
             for kind,title,path,line,excerpt in rows:
                 if is_external_path(path):
@@ -413,8 +410,3 @@ def main():
                         continue
                 print(f'[{kind}] {title}\n{path}:{line}\n{excerpt[:a.chars]}\n')
             if not rows: print('No matches. Try fewer terms, a function name, or rg on context/*-index.tsv.')
-if __name__=='__main__':
-    try:
-        main()
-    except (OSError, ValueError, sqlite3.Error) as error:
-        raise SystemExit(str(error)) from None

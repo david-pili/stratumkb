@@ -1,11 +1,9 @@
 """Small, scoped objective cues for metadata discovery on catalog misses."""
 
 import re
-import context_features as features
+from . import context_features as features
 
-import context_metadata
-
-
+from . import context_metadata
 def metadata_query(objective):
     """Map explicit supported objective words to a narrow metadata query, or None outside those routes."""
     words = set(re.findall(r'[a-z0-9]+', objective.casefold()))

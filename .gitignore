@@ -16,3 +16,7 @@ __pycache__/
 *.tar
 *.tar.gz
 *.zip
+
+/build/
+/dist/
+/src/*.egg-info/

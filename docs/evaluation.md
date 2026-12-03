@@ -20,6 +20,48 @@ Prepare the candidate from the same snapshot with `--patch PATH` and one `--allo
 
 Copy only the selected arm's `workspace/` into an isolated environment with a fresh agent profile. Set `STRATUMKB_SOURCE_ROOT` to the trial source checkout and keep the controller, logs, private grading materials, and other arm outside the agent's visible filesystem. Allow each arm to write its own findings in its trial workspace. Keep exports outside the other arm and candidate development until after both runs.
 
+## Compare source-only with full Stratum
+
+To measure the combined contribution of Stratum tooling and accumulated knowledge,
+prepare both arms from one frozen snapshot with a separate source checkout:
+
+```sh
+python3 tools/context_snapshot.py prepare ./demo/snapshot ./demo/source-only --source-only
+python3 tools/context_snapshot.py prepare ./demo/snapshot ./demo/full-stratum
+python3 tools/context_snapshot.py verify ./demo/source-only
+python3 tools/context_snapshot.py verify ./demo/full-stratum
+```
+
+The source-only arm contains only `workspace/source/` (or
+`workspace/stalker2-mods/` for legacy snapshots). Preparation preserves frozen
+source bytes, file modes and instructions, omits the entire knowledge checkout,
+and runs no Stratum tools or index generation. It requires a frozen snapshot
+with a separate source checkout and rejects patches and change allowlists.
+The trial manifest records `baseline_mode: source-only`, the snapshot ID,
+`retained_source_inventory` and `omitted_knowledge_checkout`. Existing manifests
+without a baseline mode retain their full-workspace interpretation.
+
+This comparison changes available evidence as well as tooling; it does not
+isolate tooling effects from knowledge effects. Hold the task, starting source,
+model and settings, runtime, and outcome grading equivalent. Record setup
+differences and use the same independently defined outcome tests.
+
+The external runner must isolate each agent from the controller, other trials,
+and external Stratum resources, including other checkouts, indexes and shared
+agent memory. Mount only that arm's workspace and equivalent required task
+runtime resources. Preparation establishes workspace contents; it does not
+enforce filesystem isolation or launch agents.
+
+Provide arm-specific setup instructions: in the full arm, point
+`STRATUMKB_SOURCE_ROOT` at its source checkout and describe available Stratum
+entry points; in the source-only arm, point the agent at its source checkout
+and provide ordinary task/runtime setup without external Stratum access.
+Preserve inherited source instructions unchanged, including any references to
+unavailable Stratum resources. Inspect and record those references and explain
+their unavailability in the arm's setup rather than silently rewriting files.
+Record these setup prompts alongside the task and manifests. Verify both arms
+before launch; subsequent task edits are expected to differ from the initial
+trial inventories.
 For capability ablations against identical evidence, use [feature policies](features.md)
 and `prepare --features full|off|PATH`. Review the declared/effective switches and
 policy identity separately from candidate implementation changes.
@@ -33,7 +75,7 @@ policy identity separately from candidate implementation changes.
 
 ## Evaluation layers and current support
 
-The workflow above is implemented in `tools/context_snapshot.py`; demo initialization is in `tools/context_demo.py`. `freeze` exports committed Git revisions and only explicitly declared ignored originals, not arbitrary dirty working-tree state. `prepare` rebuilds/checks generated indexes per arm, applies an optional reviewed patch restricted to allowlisted knowledge paths, and records inventories. `verify` detects inventory changes. Snapshot manifests establish starting byte identity, not semantic equivalence, agent isolation or successful engineering outcomes.
+The workflow above is implemented in `tools/context_snapshot.py`; demo initialization is in `tools/context_demo.py`. `freeze` exports committed Git revisions and only explicitly declared ignored originals, not arbitrary dirty working-tree state. `prepare` normally rebuilds/checks generated indexes per arm, applies an optional reviewed patch restricted to allowlisted knowledge paths, and records inventories. `verify` detects inventory changes. Snapshot manifests establish starting byte identity, not semantic equivalence, agent isolation or successful engineering outcomes.
 
 | Layer | Existing support | Required interpretation or additional work |
 | --- | --- | --- |

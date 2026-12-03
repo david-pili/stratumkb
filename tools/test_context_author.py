@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from context_author import check, template
-from context_knowledge import digest, inspect_reference
+from stratumkb.context_author import check, template
+from stratumkb.context_knowledge import digest, inspect_reference
 
 
 class AuthorTests(unittest.TestCase):
@@ -31,11 +31,11 @@ class AuthorTests(unittest.TestCase):
 
     def test_templates_are_unclaimed_drafts(self):
         for kind in ("capability", "evidence", "experiment", "finding", "question"):
-            draft = template(kind, f"{kind}:sample")
+            draft = template(self.root, kind, f"{kind}:sample")
             self.assertEqual(draft["id"], f"{kind}:sample")
             self.assertEqual(draft["summary"], "")
-        self.assertEqual(template("experiment", "experiment:sample")["result"], "")
-        self.assertEqual(template("finding", "finding:sample")["evidence"], [])
+        self.assertEqual(template(self.root, "experiment", "experiment:sample")["result"], "")
+        self.assertEqual(template(self.root, "finding", "finding:sample")["evidence"], [])
 
     def test_reference_diagnostics(self):
         ref = {"path": "research/note.txt", "anchor": "Unique evidence line",
@@ -55,11 +55,11 @@ class AuthorTests(unittest.TestCase):
     def test_selected_record_and_linked_evidence(self):
         source_ref = {"path": "research/note.txt", "anchor": "Unique evidence line",
                       "sha256": digest(self.source.read_bytes())}
-        observation = {**template("evidence", "evidence:sample"), "title": "Observation",
+        observation = {**template(self.root, "evidence", "evidence:sample"), "title": "Observation",
                        "summary": "A scoped static claim", "scope": "Fixture only", "mode": "static",
                        "sources": [source_ref]}
         evidence_path = self.record("observation.json", observation)
-        finding = {**template("finding", "finding:sample"), "title": "Finding",
+        finding = {**template(self.root, "finding", "finding:sample"), "title": "Finding",
                    "summary": "A scoped static claim", "scope": "Fixture only",
                    "claim": "A scoped static claim", "validation": "supported",
                    "evidence": ["evidence:sample"]}
@@ -74,7 +74,7 @@ class AuthorTests(unittest.TestCase):
     def test_selected_diagnostics_without_publication(self):
         ref = {"path": "research/note.txt", "anchor": "Unique evidence line",
                "sha256": digest(self.source.read_bytes())}
-        observation = {**template("evidence", "evidence:sample"), "title": "Observation",
+        observation = {**template(self.root, "evidence", "evidence:sample"), "title": "Observation",
                        "summary": "Fixture result", "scope": "Fixture only", "mode": "static",
                        "sources": [ref]}
         path = self.record("observation.json", observation)

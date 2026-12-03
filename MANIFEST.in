@@ -1,0 +1,11 @@
+include README.md LICENSE pyproject.toml
+recursive-include src/stratumkb *.py *.md *.json
+prune tools
+prune tests
+prune fixtures
+prune context
+prune planning
+prune docs
+prune examples
+global-exclude *.py[cod]
+global-exclude __pycache__

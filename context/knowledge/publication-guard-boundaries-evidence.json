@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "evidence:publication-guard-boundaries",
+  "title": "Keep preflight output checks separate from atomic publication claims — source evidence",
+  "summary": "Preflight destination checks establish rejection of existing outputs; atomic no-replace publication is a separate property supplied by the corpus publisher's OS primitive and absent from snapshot publication's check-then-rename path.",
+  "scope": "StratumKB 0.1.0 snapshot and corpus publication paths on Linux, inspected statically with the existing-target regression definitions. No concurrent-writer race was reproduced in this knowledge-authoring task. Windows behavior, hostile filesystem changes and broader atomic-publication guarantees are outside this finding.",
+  "kind": "observation",
+  "mode": "static",
+  "sources": [
+    {
+      "path": "src/stratumkb/context_snapshot.py",
+      "anchor": "def publish(args, operation):",
+      "sha256": "429216dfa527fe016c9e7bce31c580cc8be15f52c1651d2fd798ccb26cd10d8f"
+    },
+    {
+      "path": "src/stratumkb/consolidate_game_metadata.py",
+      "anchor": "    def publish_stage(self, stage, destination):",
+      "sha256": "87ced5449d63a58af11fe6d363b41228c89c722c6b643a456d057cc8845531b0"
+    },
+    {
+      "path": "tests/test_consolidate_game_metadata.py",
+      "anchor": "    def test_publication_never_replaces_existing_empty_directory(self):",
+      "sha256": "9ea6880a02cb703a7f06448cbb8b8980e721709d5c4d35a4c4f4100ce191d796"
+    },
+    {
+      "path": "tools/test_context_snapshot.py",
+      "anchor": "    def test_source_only_rejects_incompatible_inputs_atomically(self):",
+      "sha256": "d8ff5dfb85bc459333d5b4b6749ec7326899d233cdf8951398e2050b9f38f352"
+    }
+  ]
+}

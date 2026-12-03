@@ -183,3 +183,38 @@ direct-read logs remain necessary.
 ## Development workflow walkthrough
 
 The documentation change passed the README demo regression within the 42-test tool suite and all 17 consolidation tests. Local Markdown links and heading fragments resolved. In a disposable external-source demo, an empty catalog missed “retry policy”, lexical search found the policy, and a generated reference pinned the documented 30-second cap. Focused validation passed for the observation and its linked capability. After publication a fresh CLI process retrieved both by objective and resolved the citation. Changing the cap to 20 seconds flagged the stale source. After rebuilding, the old observation still required review. A separate known-helper edit and check used direct source access. The colocated reference and engineering index were checked separately, and a bounded “packet budget” lookup located the output formatter. These exercises establish workflow behavior. The three-task transcript review in the evaluation guide remains prospective.
+
+## External virtualenv installation
+
+2026-12-02, Linux, Python 3.15.2. Built wheel and source distribution with setuptools through `python -m build --no-isolation`. Installed the wheel normally into `~/.local/share/stratum/venv`; it has no editable/source-checkout dependency. Package metadata requires Python >=3.12 and no runtime dependencies.
+
+Artifacts (ignored `dist/`):
+
+- `stratumkb-0.1.0-py3-none-any.whl`: SHA-256 `1a858c93c47adc3b12ad295c5e5145b7ed4136c141fb94b3d081ba7d7e94d9d8`.
+- `stratumkb-0.1.0.tar.gz`: SHA-256 `15b0eff6168df05866cdfccd4015f4b24d3f5878daefeb2d0e376eb12f0fa8dd`.
+
+Validation passed:
+
+- 70 tests from `python -m unittest discover -s tools -p 'test_*.py'`, run with the external installed interpreter. Set `STRATUM_TEST_WHEEL`, `STRATUM_TEST_SDIST`, and `STRATUM_TEST_BUILD_WHEELS` to absolute artifact/wheelhouse paths. CI builds these artifacts and downloads build-backend wheels before the offline checks.
+- 17 independent consolidation tests from `python -m unittest discover -s tests -p 'test_*.py'`.
+- 29 STALKER-specific tests through the same external interpreter, with `STRATUMKB_PROFILE=unreal-engine` and its absolute mod root. Shared upstream regressions run in Stratum; no copied runtime tools remain in the STALKER data checkout.
+- Fresh wheel and source-distribution environments run outside the development checkout. Source installation uses a local backend wheelhouse with `--no-index`; runtime/trial wheel installs use `--no-index --no-deps`. A Python audit hook makes the development checkout unavailable during installed build/check/search. Installed package files are made unwritable and their bytes remain unchanged.
+- Explicit/implicit profile behavior, generic import boundaries, root selection/precedence/relative paths, missing roots, spaces, installation overlap, symlink escapes and two independent knowledge workspaces. Demo/snapshot outputs inside the installation are rejected.
+- Wheel identity/tampering, an explicitly selected 0.1.1 candidate fixture wheel, fresh external trial environments with working final console entry points, policy-only arms with identical indexed evidence, cleanup following a real index-build failure, and rejection of overlapping environment roots.
+- Historical schema-1 replay (old/current profile selection and feature-policy behavior) and schema-2 source-only trials preserving instructions and modes without a toolchain, index or environment. Unexpected schema-2 top-level files are rejected.
+- STALKER evaluation helper command-routing and explicit-output argument checks pass without writing archived captures. Current M6/M7/subsystem capture scripts require `--output PATH`; evaluation writers reject existing result files.
+- Installed STALKER lookup/exploration, curated research/history/context budgets, metadata search and production Lua routes. The index keeps 501 source inputs; full metadata verification keeps 780,082 records and projection hash `9c2efac728a534f69f1b5adeb1ff368db16ac991f57502c628400f9bb17cedfd`.
+
+Self-KB feature-ablation source/test citations were reviewed, moved where necessary, and regenerated with `stratum author ref`; two records/four references pass local authoring validation. Original a6971db mechanism provenance remains explicit. STALKER authored JSON records and historical captures were not rewritten. Package/code reference generation and final index checks are required after changing production sources.
+
+Limits: remote CI/Python 3.12 was configured but not executed locally. Existing SQLite ResourceWarnings remain. External virtualenvs are disposable and not copied or inventoried as project evidence; snapshot verification checks the captured artifact/workspace, not ongoing runner isolation. No game runtime, model productivity comparison, corpus hardening, directory relocation, or published package release was performed.
+
+## Final freeze review
+
+2026-12-02. Implementation frozen: 53 package/test/helper/configuration/artifact files were fingerprinted before review and remained byte-identical after focused checks. No implementation, packaging, or evaluation-script changes were made during this review.
+
+Reviewed all five evaluation writers (M4, metadata/M5, M6, M7, subsystem). Guards run after argument parsing and before evaluation work; outputs are explicitly supplied rather than defaulting to historical capture paths. Twenty targeted subprocess checks passed: each writer rejects an existing file, directory, symlink to an existing capture, and missing output arguments. Existing bytes, links, and directories were preserved; archived fixtures, research, and STALKER authored JSON records remain unchanged in Git. These are preflight existence safeguards, not atomic publication guarantees for concurrent writers choosing the same new path.
+
+Final wheel/source-distribution hashes match the artifact identities recorded above. Installed package bytes and normal-install wheel provenance match the reviewed package sources and artifact. The external installation remains `~/.local/share/stratum/venv`; no project-local virtualenv or STALKER vendored runtime was found. The structured metadata pointer retains the previously fully verified 780,082-record projection identity; the unaffected full corpus check was not repeated.
+
+Previous 70 package/tool, 17 consolidation, 29 STALKER, and seven final-artifact checks were retained without rerunning their unaffected suites. Final ordinary-index checks cover 57 Stratum self-KB and 501 STALKER inputs, with the tooling reference checked separately. Only the self-index is refreshed after recording this review, because its indexed validation/handoff documentation changed.

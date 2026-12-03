@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import context_tooldocs as docs
+from stratumkb import context_tooldocs as docs
 
 
 SOURCE = '''"""An unsafe-to-import fixture module."""
@@ -39,14 +39,14 @@ class ToolDocumentation(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name) / 'checkout'
-        (self.root / 'tools').mkdir(parents=True)
-        self.source = self.root / 'tools/example.py'
+        (self.root / 'src/stratumkb').mkdir(parents=True)
+        self.source = self.root / 'src/stratumkb/example.py'
         self.source.write_text(SOURCE, encoding='utf-8')
 
     def test_complete_static_reference(self):
-        (self.root / 'tools/test_broken.py').write_text('not valid python !')
-        (self.root / 'tools/fixtures').mkdir()
-        (self.root / 'tools/fixtures/excluded.py').write_text('not valid python !')
+        (self.root / 'src/stratumkb/test_broken.py').write_text('not valid python !')
+        (self.root / 'src/stratumkb/fixtures').mkdir()
+        (self.root / 'src/stratumkb/fixtures/excluded.py').write_text('not valid python !')
         output = docs.generate(self.root)
         text = output.read_text(encoding='utf-8')
         self.assertIn('An unsafe-to-import fixture module.', text)
@@ -63,19 +63,19 @@ class ToolDocumentation(unittest.TestCase):
         tree = ast.parse(SOURCE)
         for name, node in docs.definitions(tree):
             self.assertIn(f'### {name}\n', text)
-            self.assertIn(f'[tools/example.py:{node.lineno}](../tools/example.py#L{node.lineno})', text)
+            self.assertIn(f'[src/stratumkb/example.py:{node.lineno}](../src/stratumkb/example.py#L{node.lineno})', text)
         self.assertNotIn(str(self.root), text)
 
     def test_determinism_relocation_and_sorted_modules(self):
-        (self.root / 'tools/aaa.py').write_text('"""Earlier module."""\n')
-        (self.root / 'tools/zzz.py').write_text('"""Later module."""\n')
+        (self.root / 'src/stratumkb/aaa.py').write_text('"""Earlier module."""\n')
+        (self.root / 'src/stratumkb/zzz.py').write_text('"""Later module."""\n')
         before = docs.render(self.root)
         relocated = self.root.parent / 'relocated'
         shutil.copytree(self.root, relocated)
         self.assertEqual(before, docs.render(relocated))
         self.assertEqual(before, docs.render(self.root))
-        self.assertLess(before.index(b'## tools/aaa.py'), before.index(b'## tools/example.py'))
-        self.assertLess(before.index(b'## tools/example.py'), before.index(b'## tools/zzz.py'))
+        self.assertLess(before.index(b'## src/stratumkb/aaa.py'), before.index(b'## src/stratumkb/example.py'))
+        self.assertLess(before.index(b'## src/stratumkb/example.py'), before.index(b'## src/stratumkb/zzz.py'))
 
     def test_check_is_read_only_and_detects_all_source_changes(self):
         with self.assertRaisesRegex(ValueError, 'Missing context/tooling-reference.md'):
@@ -97,11 +97,11 @@ class ToolDocumentation(unittest.TestCase):
             docs.generate(self.root, check=True)
         self.assertEqual(output.read_bytes(), previous)
         docs.generate(self.root)
-        (self.root / 'tools/new.py').write_text('"""New module."""\n')
+        (self.root / 'src/stratumkb/new.py').write_text('"""New module."""\n')
         with self.assertRaisesRegex(ValueError, 'STALE'):
             docs.generate(self.root, check=True)
         docs.generate(self.root)
-        (self.root / 'tools/new.py').unlink()
+        (self.root / 'src/stratumkb/new.py').unlink()
         with self.assertRaisesRegex(ValueError, 'STALE'):
             docs.generate(self.root, check=True)
 
@@ -112,10 +112,10 @@ class ToolDocumentation(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             docs.generate(self.root)
         message = str(caught.exception)
-        self.assertIn('tools/example.py:1: missing module docstring', message)
-        self.assertIn('tools/example.py:1: missing docstring for Missing', message)
-        self.assertIn('tools/example.py:2: missing docstring for Missing.method', message)
-        self.assertIn('tools/example.py:4: missing docstring for Missing.method.inner', message)
+        self.assertIn('src/stratumkb/example.py:1: missing module docstring', message)
+        self.assertIn('src/stratumkb/example.py:1: missing docstring for Missing', message)
+        self.assertIn('src/stratumkb/example.py:2: missing docstring for Missing.method', message)
+        self.assertIn('src/stratumkb/example.py:4: missing docstring for Missing.method.inner', message)
         self.assertEqual(output.read_bytes(), previous)
         self.source.write_text('"""Module."""\ndef empty():\n    """   """\n    pass\n')
         with self.assertRaisesRegex(ValueError, 'missing docstring for empty'):
@@ -125,7 +125,7 @@ class ToolDocumentation(unittest.TestCase):
         output = docs.generate(self.root)
         previous = output.read_bytes()
         self.source.write_text('def broken(:\n')
-        with self.assertRaisesRegex(ValueError, 'tools/example.py:1:'):
+        with self.assertRaisesRegex(ValueError, 'src/stratumkb/example.py:1:'):
             docs.generate(self.root)
         self.assertEqual(output.read_bytes(), previous)
         self.source.write_text(SOURCE)
@@ -137,30 +137,30 @@ class ToolDocumentation(unittest.TestCase):
 
     def test_cli_success_and_nonzero_failure(self):
         output, errors = io.StringIO(), io.StringIO()
-        with patch.object(docs, 'ROOT', self.root), patch('sys.argv', ['context_tooldocs.py']):
+        with patch('sys.argv', ['stratum', 'tooldocs']):
             with redirect_stdout(output):
-                docs.main()
+                docs.main(self.root, [])
         self.assertIn('Generated: context/tooling-reference.md', output.getvalue())
-        with patch.object(docs, 'ROOT', self.root), patch('sys.argv', ['context_tooldocs.py', '--check']):
+        with patch('sys.argv', ['stratum', 'tooldocs', '--check']):
             with redirect_stdout(output):
-                docs.main()
+                docs.main(self.root, ['--check'])
             self.assertIn('Fresh: context/tooling-reference.md', output.getvalue())
             self.source.write_text(SOURCE + '\n# Changed bytes\n')
             with redirect_stderr(errors), self.assertRaises(SystemExit) as caught:
-                docs.main()
+                docs.main(self.root, ['--check'])
         self.assertEqual(caught.exception.code, 1)
         self.assertIn('STALE', errors.getvalue())
 
     def test_symlinked_sources_are_rejected(self):
-        (self.root / 'tools/alias.py').symlink_to(self.source)
-        with self.assertRaisesRegex(ValueError, 'tools/alias.py: symlinked tools'):
+        (self.root / 'src/stratumkb/alias.py').symlink_to(self.source)
+        with self.assertRaisesRegex(ValueError, 'src/stratumkb/alias.py: symlinked tools'):
             docs.generate(self.root)
         self.assertFalse((self.root / 'context').exists())
 
     def test_production_documentation_coverage(self):
         # Keep coverage enforced by normal CI without generating a local artifact.
-        reference = docs.render(docs.ROOT)
-        self.assertIn(b'## tools/context_tooldocs.py', reference)
+        reference = docs.render(Path(__file__).resolve().parents[1])
+        self.assertIn(b'## src/stratumkb/context_tooldocs.py', reference)
         self.assertIn(b'### SourceCheck.status', reference)
 
     @unittest.skipUnless(hasattr(ast, 'TypeVar'), 'type parameters require Python 3.12+')

@@ -3,7 +3,7 @@
 Standard library only. Large-source hashing and resolution are explicit operations.
 The independent generation leaves the authored catalog and its publication intact.
 """
-import context_features as features
+from . import context_features as features
 import contextlib
 import collections
 import hashlib
@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 VERSION = 1
-from context_unreal_engine import CORPUS, CAPTURES
+from .context_unreal_engine import CORPUS, CAPTURES
 MANIFEST = CORPUS + '/manifest.json'
 LIMIT = 2500
 
@@ -427,7 +427,7 @@ def snapshot(root):
     """
     pointer = root / 'context/metadata-current.json'
     if not pointer.exists():
-        raise ValueError('Run: python3 tools/context_index.py metadata-build')
+        raise ValueError('Run: stratum metadata-build')
     if pointer.stat().st_size > 2 * 1024 * 1024:
         raise ValueError('Generation metadata exceeds verification budget')
     raw = pointer.read_bytes()
@@ -571,7 +571,7 @@ def code_links(root, identifier, capture=None):
     not proof of execution, object availability or runtime behavior.
     """
     features.require_switch(root, 'code_links')
-    from context_code_refs import references
+    from .context_code_refs import references
 
     with snapshot(root) as (db, marker):
         drift = status(root, marker)

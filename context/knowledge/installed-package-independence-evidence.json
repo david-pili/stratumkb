@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "evidence:installed-package-independence",
+  "title": "Test installed packages independently of their source checkout — source evidence",
+  "summary": "Distribution acceptance should install a built artifact into a fresh external environment, block development-checkout reads, and make package files unwritable to test independence from source-tree execution and installation writes.",
+  "scope": "StratumKB 0.1.0 installed-runtime acceptance design, inspected statically in package source and synthetic tests. These references establish the checks and their intended boundary; they do not constitute a new test run, exhaustive import/resource coverage, Windows validation or an agent-productivity result.",
+  "kind": "observation",
+  "mode": "static",
+  "sources": [
+    {
+      "path": "tools/test_installation.py",
+      "anchor": "class InstalledRuntimeCase(unittest.TestCase):",
+      "sha256": "1db9395f92e7c54cb85d62903c943ce5c8f243b718d67705c1600a8c6ee8f90c"
+    },
+    {
+      "path": "tools/test_installation.py",
+      "anchor": "    def test_checkout_unavailable_and_package_unwritable(self):",
+      "sha256": "1db9395f92e7c54cb85d62903c943ce5c8f243b718d67705c1600a8c6ee8f90c"
+    },
+    {
+      "path": "tools/test_installation.py",
+      "anchor": "    def test_sdist_installs_offline_and_distributions_exclude_project_data(self):",
+      "sha256": "1db9395f92e7c54cb85d62903c943ce5c8f243b718d67705c1600a8c6ee8f90c"
+    },
+    {
+      "path": "src/stratumkb/context_paths.py",
+      "anchor": "def outside_installation(path):",
+      "sha256": "bc718381cd4b5bbddda83ac9229cd75c31328a5c03c42ed56c12c837a78a33b3"
+    }
+  ]
+}

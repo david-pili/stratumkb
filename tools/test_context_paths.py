@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from context_paths import checkout_environment, legacy_profile, workspace_path
+from stratumkb.context_paths import checkout_environment, legacy_profile, workspace_path
 
 
 class WorkspacePaths(unittest.TestCase):

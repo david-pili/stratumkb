@@ -8,21 +8,20 @@ import sys
 from contextlib import closing
 from pathlib import Path
 
-import context_knowledge as knowledge
-import context_features as features
-from context_paths import legacy_profile
+from . import context_knowledge as knowledge
+from . import context_features as features
+from .context_paths import legacy_profile
 
-ROOT = Path(__file__).resolve().parent.parent
 TYPES = ("capability", *knowledge.HISTORY_TYPES)
 
 
-def template(kind, identifier):
+def template(root, kind, identifier):
     """Return a draft schema-v1 record for a supported kind and identifier.
 
     Empty fields are intentional authoring placeholders, not valid knowledge.
     Validate kind with ValueError; identifier/content validation happens on check.
     """
-    features.require(ROOT, 'templates')
+    features.require(root, 'templates')
     knowledge.require(kind in TYPES, f"supported types: {', '.join(TYPES)}")
     knowledge.require(identifier.startswith(kind + ":"), f"ID must start with {kind}:")
     knowledge.slug(identifier.partition(":")[2])
@@ -102,7 +101,7 @@ def check(root, names):
     with closing(sqlite3.connect(":memory:")) as db:
         indexed = {}
         if legacy_profile():
-            from context_unreal_engine import author_cvars
+            from .context_unreal_engine import author_cvars
             indexed = author_cvars(root, db, paths)
         knowledge.build_catalog(root, db, indexed, record_paths=paths)
     checked = 0
@@ -118,7 +117,7 @@ def check(root, names):
     return len(selected), len(paths) - len(selected), checked
 
 
-def main():
+def main(root, argv=None):
     """Dispatch types, template, ref or focused check and print their results.
 
     References use unique original anchors and computed hashes. Exit nonzero for
@@ -136,31 +135,29 @@ def main():
     ref.add_argument("--unpinned", action="store_true", help="for question routes or implementation leads")
     validate = sub.add_parser("check", help="check selected records and forward links, without rebuilding")
     validate.add_argument("paths", nargs="+")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
-        features.require(ROOT, {'types': 'templates', 'template': 'templates',
+        features.require(root, {'types': 'templates', 'template': 'templates',
                                 'ref': 'references', 'check': 'local_validation'}[args.command])
         if args.command == "types":
             print("\n".join(TYPES))
         elif args.command == "template":
-            print(json.dumps(template(args.kind, args.id), indent=2, ensure_ascii=False))
+            print(json.dumps(template(root, args.kind, args.id), indent=2, ensure_ascii=False))
         elif args.command == "ref":
             item = {"path": args.path, "anchor": args.anchor}
-            sha, _, line = knowledge.inspect_reference(ROOT, item, pinned=False, strict=True)
+            sha, _, line = knowledge.inspect_reference(root, item, pinned=False, strict=True)
             if not args.unpinned:
                 item["sha256"] = sha
             print(json.dumps(item, indent=2, ensure_ascii=False))
             print(f"Resolved line {line}.", file=sys.stderr)
         else:
-            if not (ROOT / knowledge.TAXONOMY).is_file():
-                parser.exit(1, f"Missing {knowledge.TAXONOMY}. Run python3 tools/context_demo.py DEST "
+            if not (root / knowledge.TAXONOMY).is_file():
+                parser.exit(1, f"Missing {knowledge.TAXONOMY}. Run stratum demo DEST "
                             "for a demo, or see README.md for local inputs.\n")
-            selected, linked, references = check(ROOT, args.paths)
+            selected, linked, references = check(root, args.paths)
             print(f"Local check passed: {selected} selected record(s), {linked} linked record(s), "
                   f"{references} selected reference(s). Full catalog build/check still required for publication.")
     except (OSError, ValueError, json.JSONDecodeError) as error:
         parser.exit(1, f"Authoring error: {error}\n")
 
 
-if __name__ == "__main__":
-    main()

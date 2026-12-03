@@ -12,9 +12,13 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import email
+import uuid
+import venv
+import zipfile
 
-from context_paths import MOD_ROOT_VARIABLE, OLD_MOD_ROOT_VARIABLE, PROFILE_VARIABLE, checkout_environment
-import context_features as features
+from .context_paths import MOD_ROOT_VARIABLE, OLD_MOD_ROOT_VARIABLE, PROFILE_VARIABLE, checkout_environment
+from . import context_features as features
 
 
 KNOWLEDGE = 'knowledge'
@@ -98,7 +102,7 @@ def verify(directory):
     """
     manifest = json.loads((directory / MANIFEST).read_text(encoding='utf-8'))
     payload = {key: value for key, value in manifest.items() if key != 'id'}
-    if manifest.get('schema') != 1 or digest(payload) != manifest.get('id'):
+    if manifest.get('schema') not in (1, 2) or digest(payload) != manifest.get('id'):
         raise ValueError('Manifest digest or schema mismatch')
     layout = checkout_layout(directory / 'workspace')
     mode = manifest.get('baseline_mode', 'full-workspace')
@@ -120,6 +124,8 @@ def verify(directory):
         path = f'{knowledge_name}/{features.POLICY}'
         if manifest['files'].get(path, {}).get('sha256') != manifest['features'].get('sha256'):
             raise ValueError('Feature policy digest mismatch')
+    if manifest['schema'] == 2:
+        verify_toolchain(directory, manifest)
     return manifest
 
 
@@ -194,7 +200,13 @@ def freeze(stage, args):
         commits[name] = export(repo, revisions[name], target)
         for value in extras[name]:
             copy_ignored(repo, target, value)
-    return write_manifest(stage, {'kind': 'snapshot', 'commits': commits, 'ignored_inputs': extras})
+    if not args.tool_wheel:
+        raise ValueError('New snapshots require --tool-wheel PATH to an explicit Stratum wheel')
+    if (workspace / knowledge / 'tools/context_index.py').exists():
+        raise ValueError('Remove vendored runtime tools before freezing a new snapshot')
+    toolchain = capture_wheel(stage, args.tool_wheel)
+    return write_manifest(stage, {'schema': 2, 'kind': 'snapshot', 'commits': commits,
+                                  'ignored_inputs': extras, 'toolchain': toolchain})
 
 
 def prepare(stage, args):
@@ -211,6 +223,8 @@ def prepare(stage, args):
     if snapshot['kind'] != 'snapshot':
         raise ValueError('Prepare requires a frozen snapshot')
     if args.source_only:
+        if args.features is not None or args.tool_wheel is not None or args.environment_root is not None:
+            raise ValueError('--source-only rejects --features, --tool-wheel and --environment-root')
         if args.patch or args.allow_change:
             raise ValueError('--source-only rejects --patch and --allow-change')
         layout = checkout_layout(source / 'workspace')
@@ -225,11 +239,13 @@ def prepare(stage, args):
         if inventory(workspace) != retained or verify(source) != snapshot:
             raise ValueError('Input changed during source-only preparation')
         return write_manifest(stage, {
-            'kind': 'trial', 'snapshot': snapshot['id'], 'baseline_mode': 'source-only',
+            'schema': snapshot['schema'], 'kind': 'trial', 'snapshot': snapshot['id'], 'baseline_mode': 'source-only',
             'retained_source_inventory': retained,
             'omitted_knowledge_checkout': knowledge_name,
             'patch_sha256': None, 'feature_changes': [],
         })
+    if snapshot['schema'] == 1 and (args.tool_wheel or args.environment_root):
+        raise ValueError('Historical snapshots use their captured tools, not external wheels/environments')
     if bool(args.patch) != bool(args.allow_change):
         raise ValueError('Supply both --patch and explicit --allow-change paths for a candidate')
     workspace = stage / 'workspace'
@@ -270,25 +286,39 @@ def prepare(stage, args):
     if any((knowledge / path).exists() for path in LEGACY_GENERATED):
         raise ValueError('Generated text indexes must be built in the trial')
     env = checkout_environment(workspace / source_name if source_name else None, legacy=legacy)
-    if legacy:
-        # Frozen tools can predate the profile rename; both versions select their
-        # own root implicitly without changing the historical snapshot contents.
-        env.pop(PROFILE_VARIABLE)
-        env[OLD_MOD_ROOT_VARIABLE] = env[MOD_ROOT_VARIABLE]
-    if (knowledge / 'tools/context_features.py').is_file():
-        inspection = run([sys.executable, 'tools/context_index.py', 'features', '--json'],
-                         cwd=knowledge, env=env, stdout=subprocess.PIPE, text=True)
+    tool_fields = {}
+    if snapshot['schema'] == 2:
+        wheel = args.tool_wheel or (source / snapshot['toolchain']['path'])
+        toolchain = capture_wheel(stage, wheel)
+        environment = create_environment(args, stage / toolchain['path'])
+        command = [str(environment / 'bin/python'), '-I', '-m', 'stratumkb',
+                   '--knowledge-root', str(knowledge)]
+        tool_fields = {'schema': 2, 'toolchain': toolchain,
+                       'environment': {'path': str(environment), 'python': sys.version.split()[0]}}
+        inspection = run([*command, 'features', '--json'], cwd=knowledge, env=env,
+                         stdout=subprocess.PIPE, text=True)
         if json.loads(inspection.stdout).get('declared') != policy['switches']:
             raise ValueError('Trial tools did not resolve the materialized feature policy')
-    elif policy != features.resolve('full'):
-        raise ValueError('Snapshot tools do not support feature policies; supply a reviewed implementation patch')
+    else:
+        # Historical tools select their own old/new mod root without rewriting captures.
+        if legacy:
+            env.pop(PROFILE_VARIABLE)
+            env[OLD_MOD_ROOT_VARIABLE] = env[MOD_ROOT_VARIABLE]
+        command = [sys.executable, 'tools/context_index.py']
+        if (knowledge / 'tools/context_features.py').is_file():
+            inspection = run([*command, 'features', '--json'], cwd=knowledge, env=env,
+                             stdout=subprocess.PIPE, text=True)
+            if json.loads(inspection.stdout).get('declared') != policy['switches']:
+                raise ValueError('Trial tools did not resolve the materialized feature policy')
+        elif policy != features.resolve('full'):
+            raise ValueError('Snapshot tools do not support feature policies; supply a reviewed implementation patch')
     for action in ('build', 'check'):
-        run([sys.executable, 'tools/context_index.py', action], cwd=knowledge, env=env)
+        run([*command, action], cwd=knowledge, env=env)
     files = inventory(workspace)
     expected = set(changes) | set(policy_changes) | {f'{knowledge_name}/{path}' for path in generated}
     if differences(snapshot['files'], files) != expected:
         raise ValueError('Index generation changed unexpected files')
-    return write_manifest(stage, {'kind': 'trial', 'snapshot': snapshot['id'],
+    return write_manifest(stage, {**tool_fields, 'kind': 'trial', 'snapshot': snapshot['id'],
                                   'patch_sha256': patch_hash, 'feature_changes': changes,
                                   'features': {'selection': selected, 'sha256': policy_identity,
                                                'materialization_changes': policy_changes}})
@@ -301,7 +331,8 @@ def publish(args, operation):
     failed staging and print the resulting ID/path. Publication is a directory
     rename with an existence check, not the corpus no-replace publication primitive.
     """
-    destination = args.destination.resolve()
+    from .context_paths import outside_installation
+    destination = outside_installation(args.destination)
     inputs = (tuple(path for path in (args.knowledge, args.mods or args.source) if path is not None)
               if operation is freeze else (args.snapshot,))
     if any(destination.is_relative_to(path.resolve()) for path in inputs):
@@ -312,24 +343,30 @@ def publish(args, operation):
     with tempfile.TemporaryDirectory(prefix='.context-snapshot-', dir=destination.parent) as tmp:
         stage = Path(tmp) / 'stage'
         stage.mkdir()
-        identity = operation(stage, args)
-        if destination.exists():
-            raise ValueError(f'Destination already exists: {destination}')
-        stage.rename(destination)
+        args.created_environment = None
+        try:
+            identity = operation(stage, args)
+            if destination.exists():
+                raise ValueError(f'Destination already exists: {destination}')
+            stage.rename(destination)
+        except BaseException:
+            if args.created_environment is not None:
+                shutil.rmtree(args.created_environment, ignore_errors=True)
+            raise
     print(f'{identity} {destination}')
 
 
-def main():
+def main(argv=None, *, knowledge=None):
     """Dispatch snapshot freeze, prepare or verify and exit nonzero on invalid inputs or failed commands."""
-    root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     command = commands.add_parser('freeze')
     command.add_argument('destination', type=Path)
-    command.add_argument('--knowledge', type=Path, default=root)
+    command.add_argument('--knowledge', type=Path, default=knowledge)
     source = command.add_mutually_exclusive_group()
     source.add_argument('--source', type=Path, help='Optional external source checkout')
     source.add_argument('--mods', type=Path, help=argparse.SUPPRESS)
+    command.add_argument('--tool-wheel', type=Path, help='Explicit Stratum wheel to capture')
     command.add_argument('--knowledge-ref', default='HEAD')
     command.add_argument('--source-ref', default='HEAD')
     command.add_argument('--mods-ref', dest='source_ref', default=argparse.SUPPRESS, help=argparse.SUPPRESS)
@@ -342,13 +379,20 @@ def main():
     command.add_argument('destination', type=Path)
     command.add_argument('--source-only', action='store_true',
                          help='Retain only the frozen separate source checkout; run no Stratum tools')
+    command.add_argument('--tool-wheel', type=Path, help='Explicit candidate wheel replacing the captured version')
+    command.add_argument('--environment-root', type=Path, help='External parent for a fresh trial virtualenv')
     command.add_argument('--features', metavar='full|off|PATH')
     command.add_argument('--patch', type=Path)
     command.add_argument('--allow-change', action='append', default=[])
     command = commands.add_parser('verify')
     command.add_argument('directory', type=Path)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
+        if args.command == 'freeze':
+            from .context_paths import knowledge_root, outside_installation
+            args.knowledge = knowledge_root(args.knowledge)
+            if args.mods or args.source:
+                outside_installation(args.mods or args.source)
         if args.command == 'verify':
             manifest = verify(args.directory)
             print(f"Verified {manifest['kind']} {manifest['id']}")
@@ -358,5 +402,82 @@ def main():
         parser.exit(1, f'{error}\n')
 
 
-if __name__ == '__main__':
-    main()
+
+
+def wheel_identity(path):
+    """Validate a regular Stratum wheel and return its immutable package identity."""
+    path = Path(path)
+    if path.is_symlink() or not path.is_file() or path.suffix != '.whl':
+        raise ValueError('Expected a regular Stratum .whl file')
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = [name for name in archive.namelist() if name.endswith('.dist-info/METADATA')]
+            if len(names) != 1:
+                raise ValueError('Wheel must contain exactly one distribution')
+            metadata = email.message_from_bytes(archive.read(names[0]))
+            if metadata['Name'] != 'stratumkb' or not metadata['Version']:
+                raise ValueError('Wheel must identify the stratumkb distribution and version')
+            if metadata.get_all('Requires-Dist'):
+                raise ValueError('Trial wheels must retain the dependency-free Stratum runtime')
+        return {'sha256': file_entry(path)['sha256'], 'version': metadata['Version']}
+    except (zipfile.BadZipFile, KeyError) as error:
+        raise ValueError(f'Invalid Stratum wheel: {error}') from error
+
+
+def capture_wheel(stage, wheel):
+    """Copy a selected wheel outside project data and detect a changing input."""
+    wheel = Path(wheel)
+    identity = wheel_identity(wheel)
+    target = stage / 'toolchain' / wheel.name
+    target.parent.mkdir()
+    shutil.copyfile(wheel, target)
+    if wheel_identity(target) != identity or wheel_identity(wheel) != identity:
+        raise ValueError('Wheel changed during capture')
+    return {'path': 'toolchain/' + wheel.name, **identity}
+
+
+def verify_toolchain(directory, manifest):
+    """Verify schema-2 wheel bytes and declarations without requiring a live virtualenv."""
+    expected = {MANIFEST, 'workspace'}
+    if manifest.get('baseline_mode') != 'source-only':
+        expected.add('toolchain')
+    if {path.name for path in directory.iterdir()} != expected:
+        raise ValueError('Unexpected snapshot/trial files outside the declared inventory')
+    if manifest.get('baseline_mode') == 'source-only':
+        if 'toolchain' in manifest or 'environment' in manifest or (directory / 'toolchain').exists():
+            raise ValueError('Source-only trials must omit the Stratum toolchain and environment')
+        return
+    identity = manifest.get('toolchain')
+    if not isinstance(identity, dict) or set(identity) != {'path', 'sha256', 'version'}:
+        raise ValueError('Missing or invalid captured toolchain')
+    path = relative(identity['path'])
+    if len(path.parts) != 2 or path.parts[0] != 'toolchain':
+        raise ValueError('Invalid captured wheel path')
+    target = directory / path
+    if target.parent.is_symlink() or set(target.parent.iterdir()) != {target}:
+        raise ValueError('Unexpected captured toolchain files')
+    if wheel_identity(target) != {key: identity[key] for key in ('sha256', 'version')}:
+        raise ValueError('Captured wheel identity mismatch')
+
+
+def create_environment(args, wheel):
+    """Create a fresh external virtualenv at its permanent path and install offline.
+
+    Remember the owned path for publication failure cleanup. Do not copy or rename
+    environments, inherit user installation settings, or download dependencies.
+    """
+    parent = (args.environment_root or Path.home() / '.local/share/stratum/trial-venvs').resolve()
+    protected = [args.snapshot.resolve(), args.destination.resolve(), Path(sys.prefix).resolve()]
+    for root in protected:
+        if parent.is_relative_to(root) or root.is_relative_to(parent):
+            raise ValueError('Trial environment root must be separate from input/output workspaces and the installation')
+    parent.mkdir(parents=True, exist_ok=True)
+    environment = parent / ('trial-' + uuid.uuid4().hex)
+    # mkdir reserves the final name; publication owns cleanup from this point.
+    environment.mkdir()
+    args.created_environment = environment
+    venv.EnvBuilder(with_pip=True).create(environment)
+    run([str(environment / 'bin/python'), '-I', '-m', 'pip', '--isolated', 'install',
+         '--no-index', '--no-deps', '--no-cache-dir', str(wheel.resolve())],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    return environment

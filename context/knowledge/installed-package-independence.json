@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "finding:installed-package-independence",
+  "title": "Test installed packages independently of their source checkout",
+  "summary": "Use source-isolated distribution tests when changing packaging, resources or workspace roots. Fresh wheel/source installs, denied checkout reads and an unwritable package expose dependencies that successful editable or source-tree execution can leave unchecked.",
+  "scope": "StratumKB 0.1.0 installed-runtime acceptance design, inspected statically in package source and synthetic tests. These references establish the checks and their intended boundary; they do not constitute a new test run, exhaustive import/resource coverage, Windows validation or an agent-productivity result.",
+  "claim": "Distribution acceptance should install a built artifact into a fresh external environment, block development-checkout reads, and make package files unwritable to test independence from source-tree execution and installation writes.",
+  "target": null,
+  "build": null,
+  "validation": "supported",
+  "evidence": [
+    "evidence:installed-package-independence"
+  ],
+  "aliases": [
+    "installed package isolation",
+    "verify installed package independence",
+    "editable install hides dependencies",
+    "test installed distribution",
+    "unwritable installation"
+  ]
+}

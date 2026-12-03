@@ -57,24 +57,37 @@ The long-term objective is to establish empirically how much agent effectiveness
 
 Existing evaluation methods and preliminary results are documented in [Evaluation](docs/evaluation.md).
 
+## Install
+
+Install into a dedicated virtualenv outside project and knowledge directories. Use Python 3.12 or newer, SQLite with FTS5, and Git for demos/snapshots. Install from a local Stratum source checkout or a built wheel; no PyPI release is required.
+
+```sh
+python3 -m venv ~/.local/share/stratum/venv
+~/.local/share/stratum/venv/bin/python -m pip install /absolute/path/to/stratumkb
+export PATH="$HOME/.local/share/stratum/venv/bin:$PATH"
+```
+
+Use normal installation for project work. Editable installation is reserved for Stratum development. Keep all project data outside the environment. `stratum --version` reports the installed version; `python -m stratumkb` provides the same CLI with the selected interpreter.
+
 ## Try it
 
 The demo uses a synthetic job queue and its retry policy. It requires Git, Python 3.12 or newer, and SQLite with FTS5 on Linux.
 
 ```sh
-python3 tools/context_demo.py ./demo
+stratum demo ./demo
 cd demo/knowledge
 export STRATUMKB_PROFILE=engineering
+export STRATUMKB_KNOWLEDGE_ROOT="$(pwd -P)"
 export STRATUMKB_SOURCE_ROOT="$(cd ../source && pwd -P)"
-python3 tools/context_index.py check
-python3 tools/context_index.py search retry_delay --kind source
-python3 tools/context_index.py search backoff --kind doc
-python3 tools/context_author.py ref source/src/retry.py 'def retry_delay'
+stratum check
+stratum search retry_delay --kind source
+stratum search backoff --kind doc
+stratum author ref source/src/retry.py 'def retry_delay'
 ```
 
 Choose a new demo destination each time. The demo starts with committed inputs you can use to try the [snapshot evaluation workflow](docs/evaluation.md).
 
-Generated demos contain only the generic indexing, knowledge, authoring, path and snapshot tools; they require no Unreal profile modules or game resources.
+Generated demos contain source and knowledge data only. They use the installed application and require no game resources. The knowledge root is always explicit: use `--knowledge-root PATH` or the absolute `STRATUMKB_KNOWLEDGE_ROOT` environment variable. CLI selection takes precedence; no root is inferred from the current directory or installation.
 
 ## Choose your workflow
 
@@ -84,12 +97,24 @@ Generated demos contain only the generic indexing, knowledge, authoring, path an
 
 ## Test
 
+From the development checkout, build and test in a fresh external virtualenv:
+
 ```sh
-python3 -m unittest discover -s tools -p 'test_*.py'
-python3 -m unittest discover -s tests -p 'test_*.py'
+export STRATUM_TEST_ROOT="$(mktemp -d /tmp/stratum-tests.XXXXXX)"
+python3 -m venv "$STRATUM_TEST_ROOT/venv"
+. "$STRATUM_TEST_ROOT/venv/bin/activate"
+python -m pip install build setuptools wheel
+python -m build
+export STRATUM_TEST_WHEEL="$(pwd -P)/$(find dist -name '*.whl' -print -quit)"
+export STRATUM_TEST_SDIST="$(pwd -P)/$(find dist -name '*.tar.gz' -print -quit)"
+export STRATUM_TEST_BUILD_WHEELS="$STRATUM_TEST_ROOT/build-wheels"
+python -m pip download --only-binary=:all: --dest "$STRATUM_TEST_BUILD_WHEELS" setuptools wheel packaging
+python -m pip install --no-index --no-deps "$STRATUM_TEST_WHEEL"
+python -m unittest discover -s tools -p 'test_*.py'
+python -m unittest discover -s tests -p 'test_*.py'
 ```
 
-The CI tests use synthetic fixtures.
+The CI tests use synthetic fixtures. Installation checks exercise wheel and source distributions outside the checkout; source-distribution and trial installs use the local wheelhouse or captured wheel without network access.
 
 ## Documentation and development
 

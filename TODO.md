@@ -69,7 +69,8 @@ StratumKB aims to reduce the cost of acquiring, retrieving and applying engineer
 - [x] Establish automated regression tests and continuous integration configuration.
 - [x] Provide an open-source license and synthetic demonstration fixtures.
 - [x] Separate distributable infrastructure from proprietary research artifacts.
-- [ ] Establish installable package and release infrastructure.
+- [x] Establish installable local wheel/source packages and an external-virtualenv CLI.
+- [ ] Establish published release infrastructure.
 - [x] Establish architecture, workflow documentation and implementation planning.
 - [ ] Expand generic examples beyond the synthetic queue where demonstrated requirements justify them.
 

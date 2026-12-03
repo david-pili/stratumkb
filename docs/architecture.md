@@ -8,16 +8,16 @@ StratumKB is a local, deterministic Python CLI and generated SQLite indexes. It 
 
 | Responsibility | Implementation | Contract |
 | --- | --- | --- |
-| Workspace paths and profile selection | `tools/context_paths.py` | [Configuration](#configuration-and-extension) |
-| Text discovery, FTS5 chunks, publication and CLI | `tools/context_index.py` | [Retrieval](retrieval.md) |
-| Record schemas, references, matching and packets | `tools/context_knowledge.py` | [Knowledge](knowledge.md) |
-| Drafts, source pins and focused checks | `tools/context_author.py` | [Authoring](knowledge.md#authoring-workflow) |
-| Synthetic workspace and evaluation snapshots | `tools/context_demo.py`, `tools/context_snapshot.py` | [Evaluation](evaluation.md) |
-| Optional corpus discovery and objective routes | `tools/context_unreal_engine.py` | [Domain adapters](domain-adapters.md) |
-| UE extraction, subsystem exploration and Lua references | `tools/context_metadata.py`, `tools/context_subsystem.py`, `tools/context_research_routes.py`, `tools/context_code_refs.py` | [Artifacts](artifacts.md), [retrieval](retrieval.md#optional-unreal-engine-operations) |
-| Archive inventory, preservation and consolidation | `tools/consolidate_game_metadata.py` | [Artifacts](artifacts.md) |
+| Workspace paths and profile selection | `src/stratumkb/context_paths.py` | [Configuration](#configuration-and-extension) |
+| Text discovery, FTS5 chunks, publication and CLI | `src/stratumkb/context_index.py` | [Retrieval](retrieval.md) |
+| Record schemas, references, matching and packets | `src/stratumkb/context_knowledge.py` | [Knowledge](knowledge.md) |
+| Drafts, source pins and focused checks | `src/stratumkb/context_author.py` | [Authoring](knowledge.md#authoring-workflow) |
+| Synthetic workspace and evaluation snapshots | `src/stratumkb/context_demo.py`, `src/stratumkb/context_snapshot.py` | [Evaluation](evaluation.md) |
+| Optional corpus discovery and objective routes | `src/stratumkb/context_unreal_engine.py` | [Domain adapters](domain-adapters.md) |
+| UE extraction, subsystem exploration and Lua references | `src/stratumkb/context_metadata.py`, `src/stratumkb/context_subsystem.py`, `src/stratumkb/context_research_routes.py`, `src/stratumkb/context_code_refs.py` | [Artifacts](artifacts.md), [retrieval](retrieval.md#optional-unreal-engine-operations) |
+| Archive inventory, preservation and consolidation | `src/stratumkb/consolidate_game_metadata.py` | [Artifacts](artifacts.md) |
 
-The generic CLI and demo run with the engineering modules in `tools/`. Selecting the Unreal Engine profile enables additional commands and loads the domain modules.
+The generic CLI and demo run with the installed engineering package modules. Selecting the Unreal Engine profile enables additional commands and loads the domain modules.
 
 ## Authoritative inputs and representations
 
@@ -33,7 +33,7 @@ flowchart TD
     A -->|"Record evidence, conditions and open questions"| R
 ```
 
-A knowledge checkout contains tools, selected local text and optionally `context/knowledge/*.json`. `context/workspace.json` selects generic text inputs. A separate source checkout is optional. The Unreal Engine profile adds local caches, UE4SS documentation, a mod checkout and an optional STALKER 2 capture corpus; these proprietary resources are not distributed here.
+The installed `stratumkb` package supplies tools independently of all knowledge/source checkouts. A knowledge checkout contains configuration, selected local text and optionally `context/knowledge/*.json`. `context/workspace.json` selects generic text inputs. A separate source checkout is optional. The Unreal Engine profile adds local caches, UE4SS documentation, a mod checkout and an optional STALKER 2 capture corpus; these proprietary resources are not distributed here.
 
 The text projection is `context/reference.sqlite3`, with `sources.json`, `docs-index.tsv`, `source-map.tsv`, and, for Unreal Engine, `cvar-prefixes.tsv`. Catalog JSON and citations participate in fingerprinting but are not automatically included in text FTS. Metadata uses a separate `metadata-current.json` pointer and immutable `metadata-<hash>/metadata.sqlite3` generations. Never manually edit these projections or their hashes.
 
@@ -75,3 +75,7 @@ Retrieve prior research before investigating again. Preserve reusable mechanisms
 Engineering indexing, authoring, catalog queries and snapshots do not import or require domain runtime modules. The optional profile owns CVar cache parsing, index population, focused authoring preparation, capability validation and rendering. Shared paths, CLI dispatch and the capability schema retain explicit compatibility branches; they do not define a plugin API.
 
 Current gaps include full rebuilds, no generic metadata adapter, limited objective matching, profile branching in shared paths and schemas, no runtime telemetry or artifact generator, no automatic source-version compatibility inference, and no proven agent productivity benefit. [Domain adapters](domain-adapters.md) inventories coupling; [evaluation](evaluation.md) separates implementation tests from usefulness measurements.
+
+## Installed application boundary
+
+`--knowledge-root PATH` overrides `STRATUMKB_KNOWLEDGE_ROOT`; workspace commands require one. CLI relative paths resolve from the invocation directory; the environment selection must be absolute. Neither current-directory discovery nor installation-relative data roots are supported. Roots and generated outputs must remain outside the installation environment. All mutable workspace/corpus state belongs to explicit operation contexts. One installation can serve multiple independent workspaces.

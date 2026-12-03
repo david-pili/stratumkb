@@ -6,8 +6,8 @@ import os
 import re
 from pathlib import Path
 
-from context_paths import legacy_profile, workspace_path
-import context_features as features
+from .context_paths import legacy_profile, workspace_path
+from . import context_features as features
 
 DIRECTORY = Path("context/knowledge")
 TAXONOMY = (DIRECTORY / "taxonomy.json").as_posix()
@@ -324,7 +324,7 @@ def build_catalog(root, db, indexed_sources, *, record_paths=None):
                 sequence(record.get("implementation", []), lambda ref: resolve(ref, pinned=False), nonempty=False)
                 if "cvars" in record:
                     require(legacy_profile(), "capability field 'cvars' requires the unreal-engine profile")
-                    from context_unreal_engine import validate_cvars
+                    from .context_unreal_engine import validate_cvars
                     validate_cvars(record, db, indexed_sources)
             elif kind == "evidence":
                 fields(record, (*common, "kind", "mode", "sources"), ("aliases", "artifact", "supersedes"))
@@ -776,7 +776,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
         if not policy["cvar_lookup"] or "cvars" not in item:
             return []
         require(legacy_profile(), "capability field 'cvars' requires the unreal-engine profile")
-        from context_unreal_engine import cvar_details as domain_details
+        from .context_unreal_engine import cvar_details as domain_details
         return domain_details(item, db, check)
 
     def packet(blocks):
@@ -888,7 +888,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
     no_match = "No curated match. Try a specific task phrase, or use search for a known symbol."
     exact = matches and matches[0][0] == 0
     if policy["objective_routes"] and command != "history" and not exact:
-        from context_unreal_engine import objective_concepts, candidate_references
+        from .context_unreal_engine import objective_concepts, candidate_references
         concepts, selector, ambiguity = objective_concepts(objective_terms(target))
         if ambiguity:
             return packet([[ambiguity]]) if command == "context" else capped_output([ambiguity])
@@ -900,7 +900,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
                 return packet([["No curated match."], *candidate_references(root, db, check, selector)])
             subsystem_key = None
             if policy['subsystem_discovery'] and command in ('goal', 'context'):
-                from context_subsystem import identify
+                from .context_subsystem import identify
                 subsystem_key = identify(target)
             if not matches and subsystem_key and re.search(
                     r"\b(performance|quality|settings?|controls?|cvars?|tuning|tune|memory|resource|resources)\b",
@@ -908,7 +908,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
                 line = f"No curated match. Explore CVar subsystem: subsystem {subsystem_key} (grouped cache overview)."
                 return packet([[line]]) if command == "context" else capped_output([line])
             if not matches and policy["metadata_retrieval"] and command in ("goal", "context"):
-                from context_research_routes import metadata_leads
+                from .context_research_routes import metadata_leads
                 lead = metadata_leads(root, target, limit=limit if command == "goal" else 5)
                 if lead:
                     if command == "goal":

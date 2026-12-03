@@ -6,7 +6,9 @@
     "TODO.md",
     "docs",
     "planning",
+    "src/stratumkb",
     "tools",
+    "pyproject.toml",
     "tests",
     "context/tooling-reference.md"
   ]

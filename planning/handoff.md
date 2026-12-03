@@ -1,91 +1,33 @@
 # Implementation handoff
 
-## Source-only baseline milestone
+## External virtualenv installation
 
-Complete: `tools/context_snapshot.py prepare --source-only` retains only the
-frozen separate source checkout (generic or legacy), preserves source instructions
-and modes, skips all knowledge tools/index generation, and records baseline mode,
-snapshot ID, retained inventory and omitted checkout. Inventory/verification
-accept source-only trials only with the matching mode declaration; existing
-schema-1 full-workspace manifests remain compatible. Atomic staging and
-destination protections are reused; patches and allowlists are rejected.
-No feature-selection interface exists.
+Complete: StratumKB 0.1.0 is an installable, dependency-free Python package with the `stratum` CLI and equivalent `python -m stratumkb` entry point. Runtime code lives in `src/stratumkb/`; `tools/` contains development regressions. The operational installation is `~/.local/share/stratum/venv`, outside all project and knowledge checkouts. Local wheels/source distributions live in ignored `dist/`. No PyPI release was published.
 
-`tools/test_context_snapshot.py` covers generic/legacy preparation, poisoned
-knowledge tools and generated/policy inputs, instructions/modes, source mutation,
-mode declarations, incompatible options, tampered snapshots and destination
-protection. [Evaluation instructions](../docs/evaluation.md#compare-source-only-with-full-stratum)
-describe matched arms and mandatory external isolation.
-[Validation](validation.md#source-only-baseline) records the checks.
+Workspace operations require `--knowledge-root PATH` or an absolute `STRATUMKB_KNOWLEDGE_ROOT`; CLI selection wins. Current-directory and script-relative root inference are removed. Existing profile/source selection remains supported. Output, knowledge, and source roots reject installation overlap, and knowledge context symlinks cannot escape their root. Index/author operations take explicit roots; the consolidator keeps capture-plan state on a per-operation instance. Package resources supply synthetic demo data without copying runtime tools into generated projects.
 
-Limit: preparation establishes contents, not runner isolation or measured
-productivity. No agent comparison was run; instruction rewriting, feature
-switches, runner/telemetry/scoring remain excluded. Stop at this milestone.
-Next concrete evaluation task: select a task and freeze its separate source and
-knowledge checkouts, prepare both arms, and configure isolated external runners
-with recorded setup prompts and independently defined outcome grading.
-M2 remains separately subject to authorization.
+Schema-2 snapshots capture explicit wheel bytes/version/hash outside project data. Full preparation creates a fresh permanent external virtualenv and installs the chosen captured/candidate wheel offline. Candidate knowledge patches and feature policies remain separate. Failed preparation cleans its owned environment. Verification checks the wheel and workspace inventories without requiring the disposable environment. Schema-1 verification/preparation retain historical captured-tools behavior. Source-only trials create neither a toolchain nor an environment/index. See [evaluation](../docs/evaluation.md).
 
-## State and entry point
+The STALKER knowledge checkout now owns project data, research, and project-specific regressions/evaluations only. Its vendored production modules and duplicated upstream tests were removed after installed-package coverage passed. Both STALKER instruction files use the external executable, explicit knowledge root, `unreal-engine`, and `UNREAL_ENGINE_MODS_ROOT`. Corpus originals, capture identities, archived evaluation outputs, and STALKER evidence pins are unchanged; corpus hardening remains paused.
 
-M1 is complete. Generic indexing, authoring, catalog retrieval and snapshots run without domain runtime modules. The demo now copies six generic tools, including the shared feature-policy module. The independent [feature trials milestone](feature-trials/milestone.md) is complete. Resume with [M2](implementation.md#m2--establish-generic-workflow-acceptance) when authorized; do not repeat domain separation or demo initialization. Stop at each milestone's completion boundary.
+## Validation
 
-Available functionality includes configured text/source indexing, FTS search, safe original reads, exact catalog lookup, title/alias objective matching, evidence-bearing authoring, history and bounded context. Docs-only workspaces need neither taxonomy nor external sources. The non-Unreal queue demo, committed knowledge/source snapshots and isolated trial preparation already work. The optional Unreal Engine profile adds cached CVars, namespace exploration, JMAP/UObject metadata, scoped objective routes and selected Lua literal references, with STALKER 2 defaults. Real game resources are not included.
+Passed 70 installed-package/tool tests and 17 consolidation tests on Python 3.15.2, plus 29 STALKER-specific regressions. Wheel and source distributions install in clean external virtualenvs; source installation and trial preparation were exercised offline. Coverage includes unavailable development sources, unwritable installed package files, no project-local runtime dependency, root precedence/containment/isolation, candidate wheel selection, failure cleanup, policy arms, historical snapshots, and source-only trials. CI now builds distributions and runs these checks with Python 3.12; remote CI was not run in this session. Existing SQLite ResourceWarnings remain non-failing.
 
-## Feature trials
+The STALKER ordinary index retains 501 source inputs; metadata verification retains 780,082 records and logical projection hash `9c2efac728a534f69f1b5adeb1ff368db16ac991f57502c628400f9bb17cedfd`. Installed retrieval smoke checks cover exact CVars, Nanite exploration, curated goals/history/context, metadata search and metadata-to-Lua routes. No game runtime or agent-productivity measurement was performed. [Detailed evidence and reproduction](validation.md#external-virtualenv-installation).
 
-`tools/context_features.py` resolves schema-1 `context/features.json`, full/off
-presets, layer precedence and profile availability. Index/author commands and
-internal catalog/domain routes enforce switches; evidence checks, budgets and
-administrative builds remain independent. History and CVar lexical hits are
-filtered before limits. Generic packets with knowledge disabled avoid catalog
-access. Explicit adapter APIs preserve their root-based calling convention while
-enforcing policy; CLI/composite dispatch continues to enforce profile selection.
+The self-KB indexes package sources and the generated tooling reference. Its feature-ablation finding was reviewed against current policy-arm/history checks; citations were regenerated through `stratum author ref`, retaining the original mechanism’s historical provenance. Regenerate/check the reference and build/check once after coherent source changes, as described in [self-knowledge](../docs/self-knowledge.md).
 
-`context_snapshot.py prepare --features full|off|PATH` materializes policy and
-records selection/digest/materialization separately from reviewed patches. The
-policy path is reserved against candidate patches. Existing snapshot declarations
-are inherited without an override; missing policy defaults full. No environment
-policy override exists. Preparation checks feature-aware tool declarations and
-rejects selected/off arms on pre-feature tool revisions without a reviewed patch.
-Old manifests remain verifiable. Demos include the policy module without domain
-modules. [Usage and trial methodology](../docs/features.md) describe cooperative
-controls and operator responsibilities.
+## Final freeze review
 
-Validation: baseline 42 tool/17 consolidation tests; completion 56 tool/17
-consolidation tests on Python 3.15.2. Focused policy/snapshot tests cover resource
-gates, exact-only retrieval, history filtering, evidence drift/budgets, identical
-real demo indexes across full/off arms, reproducibility, tampering, allowlists and
-legacy manifests. [Detailed evidence](validation.md#feature-trials-milestone).
-Existing SQLite ResourceWarnings remain. No private-corpus/runtime trial or agent
-productivity measurement occurred. Source-only preparation, runners, telemetry,
-scoring and resource hiding remain excluded. Next concrete task: review M2's
-judged fixture objectives when separately authorized; stop here for this milestone.
+Implementation is frozen. Twenty focused checks passed for all five evaluation writers’ existing-output and required-argument safeguards. Final distributions, installed package provenance/bytes, and reviewed sources match; no implementation changes were made during review. The safeguards provide preflight existence checks, not atomic concurrent publication. Previous suite results were reused; unaffected suites and the full corpus check were not repeated. See [freeze review](validation.md#final-freeze-review). Both ordinary indexes and the separate tooling reference are fresh after the documentation record is published.
 
-## Contracts and locations
+## Reusable knowledge from the installation work
 
-Read [architecture](../docs/architecture.md) only as needed, then the relevant [retrieval](../docs/retrieval.md), [knowledge](../docs/knowledge.md) or [artifact](../docs/artifacts.md) contract. The [adapter responsibility map](../docs/domain-adapters.md#current-responsibility-map) identifies residual coupling. Core entry points are `tools/context_index.py`, `context_paths.py`, `context_knowledge.py` and `context_author.py`. `context_unreal_engine.py` now owns CVar cache parsing/indexing, authoring preparation, capability validation and rendering, alongside its existing domain defaults/routes.
+Added three source-backed findings: [installed-package independence](../context/knowledge/installed-package-independence.json), [trial runtime lifecycle](../context/knowledge/trial-runtime-lifecycle.json), and [publication guard boundaries](../context/knowledge/publication-guard-boundaries.json). Each has a separate static evidence record with generated source pins and explicit applicability limits. These preserve acceptance-test design, wheel/environment identity boundaries, and the distinction between preflight guards and atomic publication; routine setup details and test counts remain in documentation. The existing feature-ablation finding is retained.
 
-Shared code retains profile/path/CLI branches and recognizes the optional `cvars` field. Engineering rejects that field before cache/table access. Explicit and implicit Unreal Engine selection, generated formats and schema version 1 remain supported. The renamed profile and mod-root environment variable require migration and a text-index rebuild; [setup](../examples/unreal-engine.md) documents the break. Historical snapshot layouts and corpus identity remain intact. Local CVar checks validate field shape before gathering names; unrelated bad cache rows remain outside selected-record checking.
+Retrieve with `goal 'installed package isolation'`, `goal 'snapshot wheel virtualenv lifetime'`, or `history 'evaluation output overwrite'`. All six added records and 14 source references passed local authoring validation before one coherent build/check batch. This is knowledge authoring with static source/test evidence, not a new runtime experiment; production implementation and distribution artifacts remain frozen.
 
-Established constraints: original evidence stays authoritative; domains and mechanisms are independent; hashes, historical provenance, compatibility and observed behavior remain distinct. Preserve deterministic CLI operation, exact lookup, evidence promotion and non-destructive publication. No plugin framework is implied. Serialize text builds.
+## Next authorized boundary
 
-## Self-KB and function documentation
-
-The engineering self-KB indexes repository originals and an ignored function reference. Follow [self-KB setup](../docs/self-knowledge.md) for generation, freshness and snapshot inputs. The [agent workflow](../docs/using-with-agents.md) covers investigation, evidence capture and later reuse. For the next three development transcripts, follow the [evaluation procedure](../docs/evaluation.md#review-the-development-workflow).
-
-The first authored self-KB finding is now `finding:feature-ablation-invariants`
-(`context/knowledge/feature-ablation-invariants.json`), backed by pinned static
-implementation/test evidence and a minimal taxonomy. Retrieve with
-`goal 'compare feature arms'`. It separates cross-arm evidence identity from
-within-result evidence integrity and states synthetic/static applicability limits.
-The bare-input authoring regression now uses a temporary empty workspace rather
-than assuming the project itself has no taxonomy. See `docs/self-knowledge.md`.
-
-## Validation and limits
-
-[Validation](validation.md#unreal-engine-profile-rename) records the rename checks; historical results retain their original scope. Generic discovery uses authored titles/aliases or lexical fallback. Real game resources and productivity measurements remain unavailable.
-
-## Smallest next task
-
-For M2, review the current demo tests and documented agent walkthrough; establish independently judged unfamiliar, ambiguous and negative objectives before changing retrieval. Reuse M1's end-to-end coverage rather than duplicating it. Add only missing acceptance evidence, document lexical fallback and genuine gaps, and pin the baseline for later comparisons. M3 follows only after its gate. Other [roadmap](../TODO.md) options remain deferred.
+This installation/migration task does not start generic retrieval expansion, M2 judgments, artifact generalization, or published release infrastructure. When separately requested, resume the smallest applicable [implementation milestone](implementation.md). Historical milestone evidence remains in the validation record and Git history. Develop Stratum with an external editable virtualenv; use normal wheel/source installation for project work. Keep project-specific research out of the distribution.

@@ -7,10 +7,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import argparse
+from test_support import command
 
-import context_snapshot as snapshot
-import context_features as features
-import context_paths
+from stratumkb import context_snapshot as snapshot
+from stratumkb import context_features as features
+from stratumkb import context_paths
 
 
 class WorkspaceSnapshots(unittest.TestCase):
@@ -26,7 +28,7 @@ class WorkspaceSnapshots(unittest.TestCase):
         self.put(self.source, 'src/main.txt', 'unchanged source\n')
         for module in (features, context_paths):
             self.put(self.knowledge, 'tools/' + Path(module.__file__).name,
-                     Path(module.__file__).read_text())
+                     (Path(__file__).resolve().parents[1] / 'fixtures/legacy-tools' / Path(module.__file__).name).read_text())
         self.put(self.knowledge, 'tools/context_index.py', f'''
 import json
 import os
@@ -57,10 +59,35 @@ for path in {sorted(snapshot.GENERATED)!r}:
         return path
 
     def cli(self, *args, success=True):
-        result = subprocess.run([sys.executable, snapshot.__file__, *map(os.fspath, args)],
+        if args[0] == 'freeze':
+            return self.legacy_freeze(args[1:])
+        result = subprocess.run(command(self.root, 'context_snapshot', *args),
                                 cwd=self.root, capture_output=True, text=True)
         self.assertEqual(result.returncode == 0, success, result.stderr)
         return result
+
+    def legacy_freeze(self, arguments):
+        # Construct schema-1 fixtures independently; production freeze emits schema 2.
+        parser = argparse.ArgumentParser()
+        parser.add_argument('destination', type=Path)
+        parser.add_argument('--knowledge', type=Path, required=True)
+        parser.add_argument('--source', type=Path)
+        parser.add_argument('--mods', type=Path)
+        parser.add_argument('--include-knowledge', action='append', default=[])
+        options = parser.parse_args(list(map(str, arguments)))
+        stage = options.destination
+        stage.mkdir()
+        names = snapshot.LEGACY_LAYOUT if options.mods else snapshot.ENGINEERING_LAYOUT
+        workspace = stage / 'workspace'
+        workspace.mkdir()
+        commits = {names[0]: snapshot.export(options.knowledge, 'HEAD', workspace / names[0])}
+        if options.source or options.mods:
+            commits[names[1]] = snapshot.export(options.source or options.mods, 'HEAD', workspace / names[1])
+        for value in options.include_knowledge:
+            snapshot.copy_ignored(options.knowledge, workspace / names[0], value)
+        snapshot.write_manifest(stage, {'kind': 'snapshot', 'commits': commits,
+                                        'ignored_inputs': {names[0]: options.include_knowledge, names[1]: []}})
+        return subprocess.CompletedProcess([], 0, '', '')
 
     def freeze(self, *args):
         frozen = self.root / 'frozen'

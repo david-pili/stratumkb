@@ -1,5 +1,5 @@
 """Bounded, name-grounded exploration of CVar namespaces in the captured cache."""
-import context_features as features
+from . import context_features as features
 import collections
 import hashlib
 import json
@@ -153,7 +153,7 @@ def discover(root, db, query, group='', role_filter=None, limit=5, offset=0):
     if key == 'lumen':
         lines.append('Related research: context/knowledge/lumen-live-cvar-route.json; history Lumen.')
     elif key in ('nanite', 'virtual-shadow-maps', 'texture-streaming', 'volumetric-fog', 'temporal-upscaling'):
-        from context_knowledge import REBUILD, SourceCheck
+        from .context_knowledge import REBUILD, SourceCheck
 
         path = 'projects/FSRControlPanel/source/FSRControlPanel/Scripts/categories.lua'
         expected = next((item['sha256'] for item in manifest['inputs'] if item['path'] == path), None)

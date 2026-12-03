@@ -6,15 +6,15 @@ context_research_routes; this module supplies their shared workspace defaults
 and implements historical CVar cache indexing, validation and rendering.
 """
 
-import context_features as features
+from . import context_features as features
 import collections
 import json
 import re
 from pathlib import Path
 
-from context_paths import is_mod_path, mod_root, workspace_path
-import context_knowledge as knowledge
-from context_knowledge import read_text, digest, REBUILD
+from .context_paths import is_mod_path, mod_root, workspace_path
+from . import context_knowledge as knowledge
+from .context_knowledge import read_text, digest, REBUILD
 
 CVAR_CACHE = 'reference/cvars/cvar-cache.tsv'
 CORPUS = 'reference/game-metadata/stalker2'
@@ -161,7 +161,7 @@ def files(root):
 
 def add_commands(sp):
     """Register optional CVar, subsystem and metadata CLI commands and their bounded argument choices."""
-    from context_subsystem import ROLES
+    from .context_subsystem import ROLES
 
     sp.add_parser('metadata-build'); sp.add_parser('metadata-check')
     q=sp.add_parser('metadata-search'); q.add_argument('query', nargs='?', default='')

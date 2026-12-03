@@ -6,22 +6,23 @@ Use Stratum to find evidence for a development decision and leave useful researc
 
 For development of Stratum itself, use the repository's [colocated self-KB instructions](self-knowledge.md). For another project, keep the project source and its knowledge checkout separate. Use Git, Python 3.12 or newer and SQLite with FTS5.
 
-1. Create a dedicated knowledge checkout containing the Stratum tools. Configure the actual project inputs in `context/workspace.json`. For example, use `{"index_paths":["source/src"]}` for a project with a tracked `src/` directory. Add local docs and external paths that exist and matter to the project. Review inherited configuration, records and artifacts before using them with another project.
-2. From the knowledge checkout, set the environment below for each shell session. `source/` resolves in the external checkout. Other logical paths resolve in the knowledge checkout.
+1. Install Stratum in an external virtualenv as described in the README. Create a dedicated knowledge checkout containing project data only; do not copy tools or create a virtualenv there. Configure the actual project inputs in `context/workspace.json`. For example, use `{"index_paths":["source/src"]}` for a project with a tracked `src/` directory. Add local docs and external paths that exist and matter to the project. Review inherited configuration, records and artifacts before using them with another project.
+2. Set the explicit knowledge root and environment below for each shell session; commands may run from any directory. `source/` resolves in the external checkout. Other logical paths resolve in the knowledge checkout.
 3. Build and check, search for a known project term, and use its locator to read the original. A text-only workspace can start without authored records. Add a minimal project taxonomy when the first worthwhile record needs one.
 
 ```sh
+export STRATUMKB_KNOWLEDGE_ROOT=/absolute/path/to/knowledge
 export STRATUMKB_PROFILE=engineering
 export STRATUMKB_SOURCE_ROOT=/absolute/path/to/project
-python3 tools/context_index.py build
-python3 tools/context_index.py check
+stratum build
+stratum check
 ```
 
 ## Persistent instructions for the agent
 
-Add this paragraph to the project's existing agent instructions, substituting the two actual paths.
+Add this paragraph to the project's existing agent instructions, substituting the executable and actual data paths.
 
-> Use the Stratum tools in KNOWLEDGE_CHECKOUT with STRATUMKB_PROFILE=engineering and STRATUMKB_SOURCE_ROOT=PROJECT_CHECKOUT. Inspect a known original directly. When you know only part of the behavior, check index freshness and use a bounded search to find relevant contracts, contributors or tests. For previous investigations, retrieve the relevant history and follow citations. Verify behavior with the project’s own checks. Preserve reusable discoveries with their evidence and limitations, validate changed records, and build/check once per coherent batch. Routine local research and knowledge maintenance in this workspace are authorized. Follow the development workflow in KNOWLEDGE_CHECKOUT/docs/using-with-agents.md.
+> Use STRATUM_EXECUTABLE with --knowledge-root KNOWLEDGE_CHECKOUT, STRATUMKB_PROFILE=engineering and STRATUMKB_SOURCE_ROOT=PROJECT_CHECKOUT. The executable belongs to an external virtualenv; the knowledge checkout contains project data. Inspect a known original directly. When you know only part of the behavior, check index freshness and use a bounded search to find relevant contracts, contributors or tests. For previous investigations, retrieve the relevant history and follow citations. Verify behavior with the project’s own checks. Preserve reusable discoveries with their evidence and limitations, validate changed records, and build/check once per coherent batch. Routine local research and knowledge maintenance in this workspace are authorized. Follow the project’s knowledge instructions and Stratum’s agent workflow guide.
 
 ## Everyday use
 
@@ -39,28 +40,28 @@ Add this paragraph to the project's existing agent instructions, substituting th
 **First task.** Find the documented delay cap for retries. Create the [README demo](../README.md#try-it), enter its knowledge checkout and set the profile and source root as shown there. The initial catalog contains a taxonomy and no research records.
 
 ```sh
-python3 tools/context_index.py goal 'retry policy'
-python3 tools/context_index.py search backoff --kind doc --limit 2
-python3 tools/context_index.py read docs/retry-policy.md --line 1 --lines 10
-python3 tools/context_author.py ref docs/retry-policy.md '# Job retry policy'
+stratum goal 'retry policy'
+stratum search backoff --kind doc --limit 2
+stratum read docs/retry-policy.md --line 1 --lines 10
+stratum author ref docs/retry-policy.md '# Job retry policy'
 ```
 
 The original policy specifies a 30-second cap. Preserve this as a static observation. Save the observation and linked capability from the [valid JSON examples](knowledge.md#valid-examples) at their indicated demo paths. Use the reference returned by the last command and include the observed cap in the evidence summary. The capability's “retry policy” alias gives the later task a way to discover it.
 
 ```sh
-python3 tools/context_author.py check context/knowledge/retry-policy.json context/knowledge/bounded-retries.json
-python3 tools/context_index.py build
-python3 tools/context_index.py check
+stratum author check context/knowledge/retry-policy.json context/knowledge/bounded-retries.json
+stratum build
+stratum check
 ```
 
 **Second task.** From a fresh session, re-enter the same demo knowledge checkout and restore its profile and source root. Before adjusting the retry delay, find the previously documented limit. Start with the objective and follow the returned evidence to the policy.
 
 ```sh
-python3 tools/context_index.py check
-python3 tools/context_index.py goal 'retry policy'
-python3 tools/context_index.py show capability:bounded-retries
-python3 tools/context_index.py show evidence:retry-policy
-python3 tools/context_index.py read docs/retry-policy.md --line 1 --lines 10
+stratum check
+stratum goal 'retry policy'
+stratum show capability:bounded-retries
+stratum show evidence:retry-policy
+stratum read docs/retry-policy.md --line 1 --lines 10
 ```
 
 To exercise drift in the disposable demo, change the cap in its policy. Run the index check again and inspect its stale-input diagnostic. Review the original, rebuild/check, then inspect the evidence record for its historical pin warning. Decide whether to revise the observation or preserve it as historical before generating another reference. For the record fields and evidence rules, use the [authoring workflow](knowledge.md#authoring-workflow).

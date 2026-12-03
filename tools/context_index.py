@@ -25,6 +25,11 @@ SETUP = 'Run python3 tools/context_demo.py DEST for a demo, or see README.md for
 
 
 def require_text_inputs():
+    """Require taxonomy when records or the legacy profile need it, plus the legacy cache.
+
+    Raise ValueError with setup guidance for missing inputs. Engineering text-only
+    workspaces require neither a taxonomy nor any optional domain resources.
+    """
     needed = ((knowledge.TAXONOMY, CVAR_CACHE) if legacy_profile() else
               (knowledge.TAXONOMY,) if knowledge.inputs(ROOT) else ())
     missing = [path for path in needed if not (ROOT / path).is_file()]
@@ -33,11 +38,14 @@ def require_text_inputs():
 
 
 def clean(s):
+    """Collapse whitespace in text to single spaces for compact documentation summaries."""
     return re.sub(r'\s+', ' ', s).strip()
 def unescape(s):
+    """Decode literal tab, newline, carriage-return and backslash escapes from cache cells."""
     return re.sub(r'\\([trn\\])', lambda m: {'t':'\t','r':'\r','n':'\n','\\':'\\'}[m[1]], s)
 
 def engineering_config():
+    """Return raw workspace configuration bytes, or None when no config file exists."""
     try:
         return workspace_path(ROOT, CONFIG).read_bytes()
     except FileNotFoundError:
@@ -45,6 +53,14 @@ def engineering_config():
 
 
 def engineering_files(config):
+    """Return logical-path to Path mappings for configured engineering text inputs.
+
+    Parse config bytes as exactly an index_paths list, or default to local docs/.
+    Resolve paths through workspace containment rules. Directory discovery filters
+    suffixes and skips hidden/generated entries and dependency/cache directories;
+    explicit files are deliberately accepted without suffix filtering. Raise
+    ValueError for invalid, missing, hidden or generated configured roots.
+    """
     if config is None:
         roots = ['docs'] if (ROOT / 'docs').is_dir() else []
     else:
@@ -82,6 +98,7 @@ def engineering_files(config):
 
 
 def files(legacy, config):
+    """Return sorted logical-path/Path pairs from the active engineering or legacy discovery route."""
     if legacy:
         from context_stalker2 import files as domain_files
         return sorted(domain_files(ROOT).items())
@@ -89,10 +106,22 @@ def files(legacy, config):
 
 
 def connect():
+    """Open the current text index read-only, or raise ValueError if it is missing.
+
+    The caller must close the SQLite connection. Opening alone does not establish
+    manifest coupling or source freshness.
+    """
     if not DB.exists():
         raise ValueError(f'Missing text index. Run python3 tools/context_index.py build in a configured workspace. {SETUP}')
     return sqlite3.connect(DB.resolve().as_uri() + '?mode=ro', uri=True)
 def build():
+    """Stage and publish the text index, catalog, manifest and navigation sidecars.
+
+    Validate required inputs, build SQLite in a temporary sibling file, then replace
+    published files. Clean staged files on failure and print indexed counts on
+    success. Publication uses sequential replacements; checks detect interrupted
+    generation coupling. Serialize builds; no build lock is acquired here.
+    """
     require_text_inputs()
     OUT.mkdir(exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=OUT, prefix='.reference-', suffix='.sqlite3', delete=False) as staged_db:
@@ -113,6 +142,13 @@ def build():
     print(message)
 
 def stage_index(c, staging):
+    """Populate a staging SQLite connection and sidecar directory from originals.
+
+    Extract contiguous searchable chunks and heuristic symbols, validate authored
+    records, and fingerprint inputs/configuration/sidecars in a coupled manifest.
+    Commit the connection and return (summary, sidecar names). Profile-specific
+    CVar indexing is optional; no runtime execution or behavior is inferred.
+    """
     legacy = legacy_profile()
     if legacy:
         c.execute('CREATE TABLE cvars(name TEXT PRIMARY KEY, origin TEXT, value TEXT, help TEXT, path TEXT, line INTEGER)')
@@ -195,6 +231,13 @@ def stage_index(c, staging):
     return f'Indexed {len(manifest)} files, {cvar_summary}{len(docs)} docs, {indexed} searchable chunks.', sidecars
 
 def check():
+    """Check text generation coupling, sidecars, input membership and original hashes.
+
+    Print Fresh or changed paths and return False/True for fresh/stale inputs.
+    Raise ValueError for missing or mismatched generation/profile/sidecars.
+    This does not regenerate inputs or validate a derived function reference
+    against its source; that reference requires its separate generator check.
+    """
     require_text_inputs()
     if not (OUT / 'sources.json').is_file():
         raise ValueError('Missing text index manifest. Run python3 tools/context_index.py build.')
@@ -232,6 +275,11 @@ def check():
 
 
 def indexed_external_sources(connection):
+    """Return external input hashes after checking database/manifest generation coupling.
+
+    Raise ValueError on a mismatched generation. These recorded hashes still need
+    comparison with original bytes before returning trusted external excerpts.
+    """
     raw = (OUT / 'sources.json').read_bytes()
     if connection.execute('SELECT manifest_sha256 FROM snapshot').fetchone() != (knowledge.digest(raw),):
         raise ValueError('Index generation mismatch. Run build and check before using source routes.')
@@ -239,6 +287,7 @@ def indexed_external_sources(connection):
             if is_external_path(entry['path'])}
 
 def packet_budget(value):
+    """Parse a bounded UTF-8 byte budget or raise argparse.ArgumentTypeError."""
     try:
         budget = int(value)
     except ValueError:
@@ -250,6 +299,12 @@ def packet_budget(value):
 
 
 def main():
+    """Parse and dispatch generic index/retrieval commands and optional domain commands.
+
+    Build/check mutate or verify projections; search/read and catalog commands
+    print bounded results. External indexed excerpts are checked against originals.
+    CLI constraints and missing resources fail rather than imply domain coverage.
+    """
     ap=argparse.ArgumentParser(description=__doc__); sp=ap.add_subparsers(dest='cmd',required=True)
     sp.add_parser('build'); sp.add_parser('check')
     kinds = ['doc', 'source', 'notes']

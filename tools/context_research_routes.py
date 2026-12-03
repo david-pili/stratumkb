@@ -6,6 +6,7 @@ import context_metadata
 
 
 def metadata_query(objective):
+    """Map explicit supported objective words to a narrow metadata query, or None outside those routes."""
     words = set(re.findall(r'[a-z0-9]+', objective.casefold()))
     if words & {'email', 'inbox', 'calendar'}:
         return None
@@ -31,6 +32,12 @@ def metadata_query(objective):
 
 
 def metadata_leads(root, objective, *, limit=5):
+    """Return bounded captured-definition leads for a scoped objective, or None without a route/index.
+
+    Search the clean-ingame snapshot and preserve drift warnings, no-match
+    uncertainty and domain-specific interpretation limits. Names do not establish
+    mutation APIs, live availability or proven behavioral controls.
+    """
     query = metadata_query(objective)
     if not query or not (root / 'context/metadata-current.json').is_file():
         return None

@@ -20,6 +20,12 @@ SOURCE_FILES = tuple('projects/FSRControlPanel/source/FSRControlPanel/Scripts/' 
 
 
 def files(root):
+    """Return selected legacy documentation, mod sources and the CVar cache by logical path.
+
+    Use a separate mod root, skip unsupported/archive inputs and omit bundled docs
+    identical to canonical copies. This optional corpus discovery is not used by
+    the engineering profile and does not restore unavailable local resources.
+    """
     mods = mod_root(root)
     found = {}
     for folder in ['reference/ue4ss/docs', 'projects/FSRControlPanel', 'profiles/graphics', 'benchmarks/reports', 'reference/ue4ss/distributions/dev-4.0.0', 'reference/ue4ss/dev-runtime.md', 'reference/ue4ss/agent-guide']:
@@ -42,6 +48,7 @@ def files(root):
 
 
 def add_commands(sp):
+    """Register optional CVar, subsystem and metadata CLI commands and their bounded argument choices."""
     from context_subsystem import ROLES
 
     sp.add_parser('metadata-build'); sp.add_parser('metadata-check')
@@ -65,7 +72,13 @@ def add_commands(sp):
 def objective_concepts(terms):
     # Require combinations of independent concepts before routing a paraphrase.
     # A shared noun or the verb "reduce" is insufficient.
+    """Return scoped capability matches, a CVar selector or an ambiguity message.
+
+    Use explicit combinations of supplied token/phrase terms for known objectives.
+    Do not infer general semantics; multiple detected intents require clarification.
+    """
     def has(*aliases):
+        """Return whether the supplied objective terms contain any exact alias phrase."""
         return not terms.isdisjoint(aliases)
 
     foliage = has("foliage", "vegetation", "plant", "plants", "bush", "bushes", "shrub",
@@ -137,7 +150,12 @@ def objective_concepts(terms):
 
 
 def candidate_references(root, db, check, selector):
-    """Probe scoped CVar titles in the existing FTS generation."""
+    """Return bounded candidate CVar reference blocks from a verified FTS generation.
+
+    Charge manifest reads to the supplied SourceCheck budget and verify selected
+    original sources before exposing historical cache excerpts. Return notices
+    for unverifiable generations or absent hits; live behavior remains unknown.
+    """
     try:
         result = read_text(root / "context/sources.json", check.remaining)
     except OSError:

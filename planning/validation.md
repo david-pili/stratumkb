@@ -30,3 +30,30 @@ Disposable checks used `/tmp/stratumkb-doc-validation-20261129`; command/byte re
 - [README](../README.md), [roadmap](../TODO.md) and [handoff](handoff.md): responsibilities separated, links reconciled, next concrete task explicit. User-provided operational instructions and project goal preserved.
 
 No private Unreal/UE4SS corpus, game runtime, new artifact generation, agent engineering comparison or held-out benchmark was executed. Restoring private originals and running corpus verify/metadata build/check would be required for real-corpus validation; controlled runtime experiments would still be required for behavior. These limits do not block the documentation deliverable. Stop here; M1 requires subsequent implementation authorization.
+
+## Self-KB function documentation
+
+Validated 2026-12-02 on Python 3.15.2 and SQLite 3.54.1. This separately
+authorized change adds function documentation and a local AST reference
+generator; it does not start M1–M3.
+
+- All 37 tool tests and 17 consolidation tests passed. Nine generator tests
+  cover nonexecution of inspected source, qualified nested/async definitions,
+  methods/classes, complex/type-parameter signatures, exclusion of tests and
+  fixtures, deterministic relocation, missing documentation/syntax errors,
+  stale/missing/modified output, CLI exit status, symlink rejection and atomic
+  replacement failure. Coverage of actual production modules runs in the
+  normal tool test suite without writing a reference.
+- An AST comparison against the preceding commit, excluding docstrings,
+  matched all 12 existing production modules. This verifies the scope of the
+  source edits; it does not independently prove the descriptions' correctness.
+- `python3 tools/context_tooldocs.py` generated 158 definition entries across
+  13 modules; `--check` passed. The generated file is ignored, reproducible
+  from source and separately checked from the text index.
+- Engineering index build/check passed. Searching `resolve portable` with
+  `--kind doc` retrieved `workspace_path` in the generated reference; an
+  original-source read resolved the referenced definition and contract.
+- Git whitespace checks passed. The previously documented SQLite connection
+  ResourceWarnings remain on Python 3.15. No Python 3.12 execution, private
+  artifact replay, retrieval relevance benchmark or productivity comparison
+  was performed.

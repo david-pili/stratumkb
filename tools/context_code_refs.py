@@ -14,9 +14,13 @@ ASSIGN = re.compile(r'\bpath\s*=\s*(["\'])' + PATH + r'\1\s*[,}]')
 
 
 def references(root, target, *, sources=SOURCE_FILES):
-    """Return source lines with a complete literal object-path argument or path field.
+    """Return (logical path, line, call/field kind) matches for an exact Unreal object path.
 
-    This does not interpret Lua, infer execution, or resolve a runtime object.
+    Read only allowlisted indexed Lua sources within a shared 2 MiB budget and
+    verify their original hashes. Match complete literal API arguments or path
+    fields after stripping line comments; reject unselected, stale or oversized
+    sources. This does not interpret Lua, computed references, execution or live
+    object availability.
     """
     if not target.startswith(('/Script/', '/Game/')):
         raise ValueError('Use an exact Unreal object path')

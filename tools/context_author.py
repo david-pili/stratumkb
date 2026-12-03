@@ -14,6 +14,11 @@ TYPES = ("capability", *knowledge.HISTORY_TYPES)
 
 
 def template(kind, identifier):
+    """Return a draft schema-v1 record for a supported kind and identifier.
+
+    Empty fields are intentional authoring placeholders, not valid knowledge.
+    Validate kind with ValueError; identifier/content validation happens on check.
+    """
     knowledge.require(kind in TYPES, f"supported types: {', '.join(TYPES)}")
     knowledge.require(identifier.startswith(kind + ":"), f"ID must start with {kind}:")
     knowledge.slug(identifier.partition(":")[2])
@@ -33,7 +38,12 @@ def template(kind, identifier):
 
 
 def linked_paths(root, selected):
-    """Select only requested records and forward evidence/supersession dependencies."""
+    """Return selected record paths plus transitive forward evidence/supersession links.
+
+    Scan record IDs to resolve dependencies; preserve selected parse errors as
+    ValueError and let catalog validation diagnose dangling or ambiguous content.
+    Unrelated malformed JSON is skipped during dependency discovery.
+    """
     available = {}
     for path in knowledge.inputs(root):
         if path.name == "taxonomy.json":
@@ -68,6 +78,14 @@ def linked_paths(root, selected):
 
 
 def check(root, names):
+    """Validate selected records and forward dependencies without publishing an index.
+
+    Names must identify JSON records directly under context/knowledge/. Build an
+    in-memory catalog with required taxonomy and any referenced CVar cache entries,
+    then strictly verify pins/anchors on selected records. Return counts of selected
+    records, dependencies and checked references. Linked historical pins are not
+    all strictly rechecked. Raise on invalid inputs; write no catalog files.
+    """
     selected = []
     for name in names:
         path = knowledge.workspace_path(root, name)
@@ -107,6 +125,11 @@ def check(root, names):
 
 
 def main():
+    """Dispatch types, template, ref or focused check and print their results.
+
+    References use unique original anchors and computed hashes. Exit nonzero for
+    schema, path, reference, I/O or SQLite errors; templates are printed unsaved.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("types")

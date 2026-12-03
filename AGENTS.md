@@ -26,6 +26,14 @@ build missing or stale inputs before relying on results. Use direct source
 access for known locations and bounded retrieval for unfamiliar objectives.
 The configured scope and example commands are in `docs/self-knowledge.md`.
 
+Document production tool functions, methods and classes in source docstrings.
+Run `python3 tools/context_tooldocs.py` before the first KB build in a fresh
+checkout and after production tool changes, then rebuild/check the index.
+Before reusing the generated reference, run
+`python3 tools/context_tooldocs.py --check`; reuse a successful result while
+tool inputs remain unchanged. Index freshness does not establish that the
+reference matches current source. The generated Markdown remains untracked.
+
 Routine relevant research, authored knowledge maintenance and local index
 builds are authorized. Preserve useful discoveries under `context/knowledge/`
 using the supported schema and reference utility; add a minimal taxonomy when

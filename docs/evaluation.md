@@ -20,6 +20,10 @@ Prepare the candidate from the same snapshot with `--patch PATH` and one `--allo
 
 Copy only the selected arm's `workspace/` into an isolated environment with a fresh agent profile. Set `STRATUMKB_SOURCE_ROOT` to the trial source checkout and keep the controller, logs, private grading materials, and other arm outside the agent's visible filesystem. Allow each arm to write its own findings in its trial workspace. Keep exports outside the other arm and candidate development until after both runs.
 
+For capability ablations against identical evidence, use [feature policies](features.md)
+and `prepare --features full|off|PATH`. Review the declared/effective switches and
+policy identity separately from candidate implementation changes.
+
 ## Compare the logs
 
 - Record the model, runner, settings, timestamps, tool log, patch or answer, and test results. Start with whether the arms achieved comparable outcomes.

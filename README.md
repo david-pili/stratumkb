@@ -209,6 +209,7 @@ For implementation work, start with the compact [handoff](planning/handoff.md), 
 | [Retrieval](docs/retrieval.md) | Supported operations, budgets and evidence navigation |
 | [Knowledge](docs/knowledge.md) | Schemas, authoring and maintenance |
 | [Artifacts](docs/artifacts.md) | Current consolidation/extraction and planned generation |
+| [Feature policies](docs/features.md) | Cooperative capability switches and reproducible feature arms |
 | [Evaluation](docs/evaluation.md) | Regression and isolated engineering comparisons |
 | [Domain adapters](docs/domain-adapters.md) | Current coupling and extension boundaries |
 | [Validation record](planning/validation.md) | Documentation checks and limitations |

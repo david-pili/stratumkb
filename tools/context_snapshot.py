@@ -56,10 +56,11 @@ def checkout_layout(workspace):
     if workspace.is_symlink() or not workspace.is_dir():
         raise ValueError(f'Expected a workspace directory: {workspace}')
     names = {path.name for path in workspace.iterdir()}
-    for layout in (ENGINEERING_LAYOUT, LEGACY_LAYOUT, (KNOWLEDGE,)):
+    for layout in (ENGINEERING_LAYOUT, LEGACY_LAYOUT, (KNOWLEDGE,),
+                   (SOURCE,), (LEGACY_LAYOUT[1],)):
         if names == set(layout) and all((workspace / name).is_dir() for name in layout):
             return layout
-    raise ValueError('Expected a knowledge checkout and optional matching source checkout in the workspace.')
+    raise ValueError('Expected a supported knowledge/source workspace layout.')
 
 
 def inventory(workspace):
@@ -98,6 +99,19 @@ def verify(directory):
     payload = {key: value for key, value in manifest.items() if key != 'id'}
     if manifest.get('schema') != 1 or digest(payload) != manifest.get('id'):
         raise ValueError('Manifest digest or schema mismatch')
+    layout = checkout_layout(directory / 'workspace')
+    mode = manifest.get('baseline_mode', 'full-workspace')
+    if mode == 'source-only':
+        if (manifest.get('kind') != 'trial'
+                or layout not in ((SOURCE,), (LEGACY_LAYOUT[1],))
+                or manifest.get('omitted_knowledge_checkout') !=
+                    (KNOWLEDGE if layout == (SOURCE,) else LEGACY_LAYOUT[0])
+                or manifest.get('retained_source_inventory') != manifest['files']
+                or manifest.get('patch_sha256') is not None
+                or manifest.get('feature_changes') != []):
+            raise ValueError('Invalid source-only trial declaration')
+    elif mode != 'full-workspace' or layout in ((SOURCE,), (LEGACY_LAYOUT[1],)):
+        raise ValueError('Workspace layout does not match declared baseline mode')
     if changed := differences(manifest['files'], inventory(directory / 'workspace')):
         raise ValueError('Workspace differs from manifest: ' + ', '.join(sorted(changed)[:20]))
     return manifest
@@ -178,9 +192,10 @@ def freeze(stage, args):
 
 
 def prepare(stage, args):
-    """Create an indexed trial from a verified frozen snapshot and return its ID.
+    """Create a full indexed or source-only trial from a verified frozen snapshot.
 
-    Copy inputs, optionally apply a patch whose actual changes exactly match the
+    Source-only copies only the separate frozen source and checks its inventory.
+    Full mode copies inputs, optionally applying a patch whose actual changes match the
     allowlist, then build/check fresh text indexes under an isolated environment.
     Reject inherited generated indexes and unexpected file changes. This does
     not launch agents or enforce filesystem isolation between evaluation arms.
@@ -189,6 +204,26 @@ def prepare(stage, args):
     snapshot = verify(source)
     if snapshot['kind'] != 'snapshot':
         raise ValueError('Prepare requires a frozen snapshot')
+    if args.source_only:
+        if args.patch or args.allow_change:
+            raise ValueError('--source-only rejects --patch and --allow-change')
+        layout = checkout_layout(source / 'workspace')
+        if len(layout) != 2:
+            raise ValueError('--source-only requires a frozen snapshot with a separate source checkout')
+        knowledge_name, source_name = layout
+        workspace = stage / 'workspace'
+        workspace.mkdir()
+        shutil.copytree(source / 'workspace' / source_name, workspace / source_name)
+        retained = {path: entry for path, entry in snapshot['files'].items()
+                    if path.startswith(source_name + '/')}
+        if inventory(workspace) != retained or verify(source) != snapshot:
+            raise ValueError('Input changed during source-only preparation')
+        return write_manifest(stage, {
+            'kind': 'trial', 'snapshot': snapshot['id'], 'baseline_mode': 'source-only',
+            'retained_source_inventory': retained,
+            'omitted_knowledge_checkout': knowledge_name,
+            'patch_sha256': None, 'feature_changes': [],
+        })
     if bool(args.patch) != bool(args.allow_change):
         raise ValueError('Supply both --patch and explicit --allow-change paths for a candidate')
     workspace = stage / 'workspace'
@@ -270,6 +305,8 @@ def main():
     command = commands.add_parser('prepare')
     command.add_argument('snapshot', type=Path)
     command.add_argument('destination', type=Path)
+    command.add_argument('--source-only', action='store_true',
+                         help='Retain only the frozen separate source checkout; run no Stratum tools')
     command.add_argument('--patch', type=Path)
     command.add_argument('--allow-change', action='append', default=[])
     command = commands.add_parser('verify')

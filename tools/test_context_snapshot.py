@@ -1,5 +1,6 @@
 """Regression tests for cross-trial isolation and candidate overlays."""
 
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -22,6 +23,7 @@ class WorkspaceSnapshots(unittest.TestCase):
         self.put(self.knowledge, 'tools/route.py', 'old route\n')
         self.put(self.source, 'src/main.txt', 'unchanged source\n')
         self.put(self.knowledge, 'tools/context_index.py', f'''
+import json
 import os
 from pathlib import Path
 import sys
@@ -94,3 +96,90 @@ for path in {sorted(snapshot.GENERATED)!r}:
         self.assertFalse((files / '.git').exists())
         (files / 'original.txt').unlink()
         self.assertIn('original.txt', self.cli('verify', frozen, success=False).stderr)
+
+    def test_source_only_preserves_generic_and_legacy_sources(self):
+        instructions = self.put(self.source, 'AGENTS.md', 'Use ../knowledge/context/ for evidence.\n')
+        executable = self.put(self.source, 'run.sh', '#!/bin/sh\nexit 0\n')
+        executable.chmod(0o755)
+        subprocess.run(['git', 'add', '.'], cwd=self.source, check=True)
+        subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com',
+                        'commit', '-qm', 'source instructions and mode'], cwd=self.source, check=True)
+        # These knowledge-only files must neither be copied nor executed.
+        self.put(self.knowledge, 'tools/context_index.py', 'raise RuntimeError("must not run")\n')
+        self.put(self.knowledge, 'context/reference.sqlite3', 'inherited generated data')
+        self.put(self.knowledge, 'policy.json', '{}')
+        subprocess.run(['git', 'add', '.'], cwd=self.knowledge, check=True)
+        subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com',
+                        'commit', '-qm', 'poison knowledge tools'], cwd=self.knowledge, check=True)
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                frozen = self.root / ('legacy-frozen' if legacy else 'generic-frozen')
+                self.cli('freeze', frozen, '--knowledge', self.knowledge,
+                         '--mods' if legacy else '--source', self.source)
+                trial = self.root / ('legacy-trial' if legacy else 'generic-trial')
+                self.cli('prepare', frozen, trial, '--source-only')
+                manifest = snapshot.verify(trial)
+                source_name = snapshot.LEGACY_LAYOUT[1] if legacy else snapshot.SOURCE
+                knowledge_name = snapshot.LEGACY_LAYOUT[0] if legacy else snapshot.KNOWLEDGE
+                expected = {path: entry for path, entry in snapshot.verify(frozen)['files'].items()
+                            if path.startswith(source_name + '/')}
+                self.assertEqual(manifest['files'], expected)
+                self.assertEqual(manifest['retained_source_inventory'], expected)
+                self.assertEqual(manifest['baseline_mode'], 'source-only')
+                self.assertEqual(manifest['snapshot'], snapshot.verify(frozen)['id'])
+                self.assertEqual(manifest['omitted_knowledge_checkout'], knowledge_name)
+                self.assertEqual(list((trial / 'workspace').iterdir()), [trial / 'workspace' / source_name])
+                retained = trial / 'workspace' / source_name
+                self.assertEqual((retained / 'AGENTS.md').read_bytes(), instructions.read_bytes())
+                self.assertEqual((retained / 'run.sh').stat().st_mode & 0o777, 0o755)
+                self.cli('verify', trial)
+                (retained / 'run.sh').chmod(0o644)
+                self.cli('verify', trial, success=False)
+                (retained / 'run.sh').chmod(0o755)
+                (retained / 'src/main.txt').write_text('changed')
+                self.cli('verify', trial, success=False)
+
+    def test_source_only_rejects_incompatible_inputs_atomically(self):
+        frozen = self.freeze()
+        knowledge_only = self.root / 'knowledge-only'
+        self.cli('freeze', knowledge_only, '--knowledge', self.knowledge)
+        for number, (input_path, options, diagnostic) in enumerate((
+                (knowledge_only, [], 'separate source checkout'),
+                (frozen, ['--patch', self.root / 'missing.patch'], 'rejects'),
+                (frozen, ['--allow-change', 'tools/route.py'], 'rejects'),
+                (frozen, ['--patch', self.root / 'missing.patch',
+                          '--allow-change', 'tools/route.py'], 'rejects'))):
+            destination = self.root / f'rejected-{number}'
+            result = self.cli('prepare', input_path, destination, '--source-only', *options, success=False)
+            self.assertIn(diagnostic, result.stderr)
+            self.assertFalse(destination.exists())
+        destination = self.root / 'existing'
+        destination.mkdir()
+        self.put(destination, 'keep', 'keep')
+        self.cli('prepare', frozen, destination, '--source-only', success=False)
+        self.assertEqual((destination / 'keep').read_text(), 'keep')
+        self.cli('prepare', frozen, frozen / 'nested', '--source-only', success=False)
+        self.assertFalse((frozen / 'nested').exists())
+        self.put(frozen / 'workspace' / snapshot.KNOWLEDGE, 'context/finding.txt', 'tampered')
+        self.cli('prepare', frozen, self.root / 'tampered', '--source-only', success=False)
+        self.assertFalse((self.root / 'tampered').exists())
+
+    def test_source_only_manifest_mode_validation(self):
+        frozen = self.freeze()
+        trial = self.root / 'trial'
+        self.cli('prepare', frozen, trial, '--source-only')
+        original = snapshot.verify(trial)
+        for field, value in (('baseline_mode', 'full-workspace'),
+                             ('baseline_mode', 'unknown'),
+                             ('omitted_knowledge_checkout', 'wrong'),
+                             ('retained_source_inventory', {}),
+                             ('kind', 'snapshot'),
+                             ('feature_changes', ['tools/route.py'])):
+            manifest = {**original, field: value}
+            manifest['id'] = snapshot.digest({k: v for k, v in manifest.items() if k != 'id'})
+            (trial / snapshot.MANIFEST).write_text(json.dumps(manifest))
+            self.cli('verify', trial, success=False)
+        manifest = {k: v for k, v in original.items() if k != 'baseline_mode'}
+        manifest['id'] = snapshot.digest({k: v for k, v in manifest.items() if k != 'id'})
+        (trial / snapshot.MANIFEST).write_text(json.dumps(manifest))
+        self.cli('verify', trial, success=False)

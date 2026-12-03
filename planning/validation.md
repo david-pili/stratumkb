@@ -107,3 +107,23 @@ and profile regressions are preserved.
 - Historical M1 and self-KB validation above retain their original scope. No
   private-corpus replay, Python 3.12 execution or productivity comparison was
   performed during integration. M2 implementation is not part of this merge.
+
+## Source-only baseline
+
+Validated on Python 3.15.2:
+
+- `python3 -m unittest discover -s tools -p test_context_snapshot.py`: 5 passed.
+- `python3 -m unittest discover -s tools -p 'test_*.py'`: 45 passed.
+- `python3 -m unittest discover -s tests -p 'test_*.py'`: 17 passed.
+- `git diff --check`: passed.
+
+Focused tests check exact frozen source inventories, executable modes and
+unchanged inherited instructions in generic and legacy layouts. Poisoned
+knowledge tools demonstrate that source-only preparation skips execution;
+knowledge generated resources and policy files are absent from the trial.
+Tests also cover byte/mode mutations, rehashed invalid mode declarations,
+knowledge-only input, patch/allowlist rejection, input tampering, and protected
+destinations. Existing full-workspace/candidate and knowledge-only regression
+coverage remains passing. SQLite ResourceWarnings persist in the full tool suite.
+No Python 3.12 run, external runner isolation test, agent comparison, telemetry
+or productivity result is claimed.

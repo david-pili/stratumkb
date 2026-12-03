@@ -1,5 +1,31 @@
 # Implementation handoff
 
+## Source-only baseline milestone
+
+Complete: `tools/context_snapshot.py prepare --source-only` retains only the
+frozen separate source checkout (generic or legacy), preserves source instructions
+and modes, skips all knowledge tools/index generation, and records baseline mode,
+snapshot ID, retained inventory and omitted checkout. Inventory/verification
+accept source-only trials only with the matching mode declaration; existing
+schema-1 full-workspace manifests remain compatible. Atomic staging and
+destination protections are reused; patches and allowlists are rejected.
+No feature-selection interface exists.
+
+`tools/test_context_snapshot.py` covers generic/legacy preparation, poisoned
+knowledge tools and generated/policy inputs, instructions/modes, source mutation,
+mode declarations, incompatible options, tampered snapshots and destination
+protection. [Evaluation instructions](../docs/evaluation.md#compare-source-only-with-full-stratum)
+describe matched arms and mandatory external isolation.
+[Validation](validation.md#source-only-baseline) records the checks.
+
+Limit: preparation establishes contents, not runner isolation or measured
+productivity. No agent comparison was run; instruction rewriting, feature
+switches, runner/telemetry/scoring remain excluded. Stop at this milestone.
+Next concrete evaluation task: select a task and freeze its separate source and
+knowledge checkouts, prepare both arms, and configure isolated external runners
+with recorded setup prompts and independently defined outcome grading.
+M2 remains separately subject to authorization.
+
 ## State and entry point
 
 M1 is complete. Generic indexing, authoring, catalog retrieval and snapshots run without domain runtime modules. The demo now copies only five generic tools. Resume with [M2](implementation.md#m2--establish-generic-workflow-acceptance) when authorized; do not repeat domain separation or demo initialization. Stop at each milestone's completion boundary.

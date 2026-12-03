@@ -9,7 +9,7 @@ instructions, roadmap, documentation, planning, implementation, tests and a
 generated function reference.
 Planning documents describe intent and historical execution state; confirm
 current behavior against implementation and appropriate checks. Optional
-STALKER 2 implementation is searchable source, but its private artifacts are
+Unreal Engine profile implementation is searchable source, but its private artifacts are
 not present or required for this workspace.
 
 Run these commands from this checkout, setting the engineering profile for

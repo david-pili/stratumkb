@@ -1,5 +1,13 @@
 # Validation record
 
+## Unreal Engine profile rename
+
+Validated 2026-12-02 on Linux with Python 3.15.2 and synthetic originals.
+
+- The 46 tool tests and 17 consolidation tests passed with `STRATUMKB_PROFILE=engineering`. Profile tests exercise explicit and implicit Unreal selection, old-setting diagnostics, stale old profile markers, CVar behavior and engineering isolation. Snapshot tests freeze, prepare and verify legacy layouts using simulated old profile selection and current path handling.
+- The tooling reference was regenerated and its separate freshness check passed; the engineering index was rebuilt and checked. The existing Python 3.15 SQLite connection `ResourceWarning`s remained; CI's Python 3.12 was not run locally.
+- Original STALKER 2 corpus paths and capture identities remain unchanged. No private corpus, installed game or runtime behavior was available for validation; restore the originals and perform the documented corpus and metadata checks before relying on them.
+
 ## M1 implementation validation
 
 Validated 2026-12-02 on Linux with Python 3.15.2, Git and SQLite FTS5. The pre-edit baseline at `c95fbd0` passed 28 tool tests and 17 consolidation tests; the baseline already emitted SQLite connection resource warnings.

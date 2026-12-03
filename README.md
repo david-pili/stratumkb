@@ -34,13 +34,13 @@ python3 tools/context_author.py ref source/src/retry.py 'def retry_delay'
 
 Choose a new demo destination each time. The demo starts with committed inputs you can use to try the [snapshot evaluation workflow](docs/evaluation.md).
 
-Generated demos contain only the generic indexing, knowledge, authoring, path and snapshot tools; they require no STALKER profile modules or game resources.
+Generated demos contain only the generic indexing, knowledge, authoring, path and snapshot tools; they require no Unreal profile modules or game resources.
 
 ## Choose your workflow
 
 - **Use Stratum with another project.** Configure a knowledge checkout and give the agent its source root and research instructions. [Agent setup and worked example](docs/using-with-agents.md)
 - **Develop Stratum itself.** This checkout indexes its own tools, tests, and documentation. Start with the [agent instructions](AGENTS.md) and [self-KB setup](docs/self-knowledge.md).
-- **Inspect a technical contract.** The [documentation map](#documentation-and-development) lists the guides. The [STALKER 2 example](examples/stalker2.md) covers the optional domain profile.
+- **Inspect a technical contract.** The [documentation map](#documentation-and-development) lists the guides. The [Unreal Engine example](examples/unreal-engine.md) covers the optional domain profile.
 
 ## Test
 
@@ -69,6 +69,6 @@ For implementation work, start with the compact [handoff](planning/handoff.md), 
 | [Domain adapters](docs/domain-adapters.md) | Current coupling and extension boundaries |
 | [Validation record](planning/validation.md) | Documentation checks and limitations |
 
-Generic text/source workflows are available today. Structured UE metadata, subsystem exploration and specialized objective routes require the optional profile and its inputs. Generic adapter registration, artifact generation and model telemetry remain planned.
+Generic text/source workflows are available today. Structured Unreal Engine metadata, subsystem exploration and specialized objective routes require the optional profile and its inputs. Generic adapter registration, artifact generation and model telemetry remain planned.
 
 [MIT license](LICENSE)

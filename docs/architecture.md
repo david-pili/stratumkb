@@ -13,11 +13,11 @@ StratumKB is a local, deterministic Python CLI and generated SQLite indexes. It 
 | Record schemas, references, matching and packets | `tools/context_knowledge.py` | [Knowledge](knowledge.md) |
 | Drafts, source pins and focused checks | `tools/context_author.py` | [Authoring](knowledge.md#authoring-workflow) |
 | Synthetic workspace and evaluation snapshots | `tools/context_demo.py`, `tools/context_snapshot.py` | [Evaluation](evaluation.md) |
-| Optional corpus discovery and objective routes | `tools/context_stalker2.py` | [Domain adapters](domain-adapters.md) |
-| UE extraction, subsystem exploration and Lua references | `tools/context_metadata.py`, `tools/context_subsystem.py`, `tools/context_research_routes.py`, `tools/context_code_refs.py` | [Artifacts](artifacts.md), [retrieval](retrieval.md#optional-stalker-2-operations) |
+| Optional corpus discovery and objective routes | `tools/context_unreal_engine.py` | [Domain adapters](domain-adapters.md) |
+| UE extraction, subsystem exploration and Lua references | `tools/context_metadata.py`, `tools/context_subsystem.py`, `tools/context_research_routes.py`, `tools/context_code_refs.py` | [Artifacts](artifacts.md), [retrieval](retrieval.md#optional-unreal-engine-operations) |
 | Archive inventory, preservation and consolidation | `tools/consolidate_game_metadata.py` | [Artifacts](artifacts.md) |
 
-The generic CLI and demo run with the engineering modules in `tools/`. Selecting the STALKER 2 profile enables additional commands and loads the domain modules.
+The generic CLI and demo run with the engineering modules in `tools/`. Selecting the Unreal Engine profile enables additional commands and loads the domain modules.
 
 ## Authoritative inputs and representations
 
@@ -33,9 +33,9 @@ flowchart TD
     A -->|"Record evidence, conditions and open questions"| R
 ```
 
-A knowledge checkout contains tools, selected local text and optionally `context/knowledge/*.json`. `context/workspace.json` selects generic text inputs. A separate source checkout is optional. The STALKER 2 profile adds local caches, UE4SS documentation, a mod checkout and an optional capture corpus; these proprietary resources are not distributed here.
+A knowledge checkout contains tools, selected local text and optionally `context/knowledge/*.json`. `context/workspace.json` selects generic text inputs. A separate source checkout is optional. The Unreal Engine profile adds local caches, UE4SS documentation, a mod checkout and an optional STALKER 2 capture corpus; these proprietary resources are not distributed here.
 
-The text projection is `context/reference.sqlite3`, with `sources.json`, `docs-index.tsv`, `source-map.tsv`, and, for STALKER 2, `cvar-prefixes.tsv`. Catalog JSON and citations participate in fingerprinting but are not automatically included in text FTS. Metadata uses a separate `metadata-current.json` pointer and immutable `metadata-<hash>/metadata.sqlite3` generations. Never manually edit these projections or their hashes.
+The text projection is `context/reference.sqlite3`, with `sources.json`, `docs-index.tsv`, `source-map.tsv`, and, for Unreal Engine, `cvar-prefixes.tsv`. Catalog JSON and citations participate in fingerprinting but are not automatically included in text FTS. Metadata uses a separate `metadata-current.json` pointer and immutable `metadata-<hash>/metadata.sqlite3` generations. Never manually edit these projections or their hashes.
 
 Generated metadata describes definitions and captured instances. Authored records express scoped observations, hypotheses, experiments, findings and questions. Domains classify the engineering subject; mechanisms classify the means of implementation. Neither facet implies the other. Source declarations, literal references and object membership do not establish calls, dependencies, causality or behavioral correctness.
 
@@ -62,7 +62,7 @@ Metadata construction locks with `flock`, verifies originals before and after ex
 
 ## Configuration and extension
 
-`STRATUMKB_PROFILE` accepts `engineering` or `stalker2`. With no explicit profile, `STALKER2_MODS_ROOT` selects legacy behavior only when `STRATUMKB_SOURCE_ROOT` is absent; otherwise engineering is the default. External roots must be absolute, existing and separate from the knowledge checkout. Paths reject traversal and resolved escapes. Legacy `projects/`, `profiles/` and `benchmarks/` resolve in the mod checkout only in legacy mode.
+`STRATUMKB_PROFILE` accepts `engineering` or `unreal-engine`. With no explicit profile, `UNREAL_ENGINE_MODS_ROOT` selects the optional profile only when `STRATUMKB_SOURCE_ROOT` is absent; otherwise engineering is the default. A lone obsolete `STALKER2_MODS_ROOT` reports migration guidance rather than silently selecting engineering. External roots must be absolute, existing and separate from the knowledge checkout. Paths reject traversal and resolved escapes. `projects/`, `profiles/` and `benchmarks/` resolve in the mod checkout only in Unreal mode. See the [migration and setup example](../examples/unreal-engine.md).
 
 Generic config accepts exactly an `index_paths` list. Without it, discovery uses local `docs/` if present. Directory discovery filters supported suffixes and skips hidden entries, `node_modules` and `__pycache__`; explicit file paths are treated differently and must be chosen deliberately. Root configuration changes are fingerprinted. Discovery and citation suffix support differ: an indexable file is not necessarily a supported authored text citation.
 

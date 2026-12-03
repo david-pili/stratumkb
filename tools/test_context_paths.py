@@ -6,22 +6,41 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from context_paths import legacy_profile, workspace_path
+from context_paths import checkout_environment, legacy_profile, workspace_path
 
 
 class WorkspacePaths(unittest.TestCase):
     def test_profile_selection(self):
-        for values, expected in (({}, False), ({'STALKER2_MODS_ROOT': '/missing'}, True),
-                                 ({'STALKER2_MODS_ROOT': '/missing', 'STRATUMKB_PROFILE': 'engineering'}, False),
-                                 ({'STRATUMKB_PROFILE': 'stalker2'}, True),
-                                 ({'STRATUMKB_PROFILE': 'stalker2', 'STRATUMKB_SOURCE_ROOT': '/missing',
-                                   'STALKER2_MODS_ROOT': '/missing'}, True),
-                                 ({'STRATUMKB_SOURCE_ROOT': '/missing', 'STALKER2_MODS_ROOT': '/missing'}, False)):
+        for values, expected in (({}, False), ({'UNREAL_ENGINE_MODS_ROOT': '/missing'}, True),
+                                 ({'UNREAL_ENGINE_MODS_ROOT': '/missing', 'STRATUMKB_PROFILE': 'engineering'}, False),
+                                 ({'STRATUMKB_PROFILE': 'unreal-engine'}, True),
+                                 ({'STRATUMKB_PROFILE': 'unreal-engine', 'STRATUMKB_SOURCE_ROOT': '/missing',
+                                   'UNREAL_ENGINE_MODS_ROOT': '/missing'}, True),
+                                 ({'STRATUMKB_SOURCE_ROOT': '/missing', 'UNREAL_ENGINE_MODS_ROOT': '/missing'}, False),
+                                 ({'STRATUMKB_SOURCE_ROOT': '/missing', 'STALKER2_MODS_ROOT': '/missing'}, False),
+                                 ({'STRATUMKB_PROFILE': 'engineering', 'STALKER2_MODS_ROOT': '/missing'}, False),
+                                 ({'UNREAL_ENGINE_MODS_ROOT': '/new', 'STALKER2_MODS_ROOT': '/old'}, True)):
             with self.subTest(values=values), patch.dict(os.environ, values, clear=True):
                 self.assertEqual(legacy_profile(), expected)
-        with patch.dict(os.environ, {'STRATUMKB_PROFILE': 'unknown'}, clear=True):
-            with self.assertRaisesRegex(ValueError, 'engineering or stalker2'):
+        for profile in ('unknown', 'stalker2'):
+            with patch.dict(os.environ, {'STRATUMKB_PROFILE': profile}, clear=True):
+                with self.assertRaisesRegex(ValueError, 'engineering or unreal-engine'):
+                    legacy_profile()
+        with patch.dict(os.environ, {'STALKER2_MODS_ROOT': '/missing'}, clear=True):
+            with self.assertRaisesRegex(ValueError, 'STALKER2_MODS_ROOT.*UNREAL_ENGINE_MODS_ROOT'):
                 legacy_profile()
+
+    def test_subprocess_environment_discards_obsolete_and_inherited_roots(self):
+        with patch.dict(os.environ, {'STALKER2_MODS_ROOT': '/old',
+                                     'UNREAL_ENGINE_MODS_ROOT': '/new',
+                                     'STRATUMKB_SOURCE_ROOT': '/source'}, clear=True):
+            for legacy in (False, True):
+                env = checkout_environment('/selected', legacy=legacy)
+                self.assertNotIn('STALKER2_MODS_ROOT', env)
+                self.assertEqual(env['STRATUMKB_PROFILE'], 'unreal-engine' if legacy else 'engineering')
+                self.assertEqual(env['UNREAL_ENGINE_MODS_ROOT' if legacy else 'STRATUMKB_SOURCE_ROOT'],
+                                 '/selected')
+                self.assertNotIn('STRATUMKB_SOURCE_ROOT' if legacy else 'UNREAL_ENGINE_MODS_ROOT', env)
 
     def test_legacy_paths_remain_scoped_to_the_selected_profile(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -35,9 +54,9 @@ class WorkspacePaths(unittest.TestCase):
             (base / 'private.txt').write_text('outside\n')
             (mods / 'projects/escape.txt').symlink_to(base / 'private.txt')
             for explicit in (True, False):
-                values = {'STALKER2_MODS_ROOT': str(mods)}
+                values = {'UNREAL_ENGINE_MODS_ROOT': str(mods)}
                 if explicit:
-                    values['STRATUMKB_PROFILE'] = 'stalker2'
+                    values['STRATUMKB_PROFILE'] = 'unreal-engine'
                 with patch.dict(os.environ, values, clear=True):
                     for folder in ('projects', 'profiles', 'benchmarks'):
                         self.assertEqual(workspace_path(knowledge, f'{folder}/sample.txt'),

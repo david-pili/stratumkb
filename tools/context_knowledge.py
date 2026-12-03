@@ -322,8 +322,8 @@ def build_catalog(root, db, indexed_sources, *, record_paths=None):
                         "duplicate evidence link")
                 sequence(record.get("implementation", []), lambda ref: resolve(ref, pinned=False), nonempty=False)
                 if "cvars" in record:
-                    require(legacy_profile(), "capability field 'cvars' requires the stalker2 profile")
-                    from context_stalker2 import validate_cvars
+                    require(legacy_profile(), "capability field 'cvars' requires the unreal-engine profile")
+                    from context_unreal_engine import validate_cvars
                     validate_cvars(record, db, indexed_sources)
             elif kind == "evidence":
                 fields(record, (*common, "kind", "mode", "sources"), ("aliases", "artifact", "supersedes"))
@@ -756,8 +756,8 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
         """Delegate exact CVar rendering to the domain adapter after enforcing its profile."""
         if "cvars" not in item:
             return []
-        require(legacy_profile(), "capability field 'cvars' requires the stalker2 profile")
-        from context_stalker2 import cvar_details as domain_details
+        require(legacy_profile(), "capability field 'cvars' requires the unreal-engine profile")
+        from context_unreal_engine import cvar_details as domain_details
         return domain_details(item, db, check)
 
     def packet(blocks):
@@ -866,7 +866,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
     no_match = "No curated match. Try a specific task phrase, or use search for a known symbol."
     exact = matches and matches[0][0] == 0
     if legacy_profile() and command != "history" and not exact:
-        from context_stalker2 import objective_concepts, candidate_references
+        from context_unreal_engine import objective_concepts, candidate_references
         concepts, selector, ambiguity = objective_concepts(objective_terms(target))
         if ambiguity:
             return packet([[ambiguity]]) if command == "context" else capped_output([ambiguity])

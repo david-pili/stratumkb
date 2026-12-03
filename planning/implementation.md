@@ -12,7 +12,7 @@ The immediate sequence is M1 → M2 → M3. Each milestone stops at its completi
 
 ## M1 — Finish explicit domain boundaries
 
-**Status:** Complete, 2026-12-02. See [validation](validation.md#m1-implementation-validation) for executed evidence and limits. The requirements below retain the milestone's acceptance contract.
+**Status:** Complete, 2026-12-02. See [validation](validation.md#m1-implementation-validation) for executed evidence and limits. The requirements below retain the milestone's original acceptance contract; the later Unreal Engine profile rename supersedes the old profile and environment names.
 
 **Objective and motivation:** Remove remaining mandatory STALKER 2 implementation assumptions from reusable text/source/knowledge workflows while preserving the optional profile. Functional corpus independence exists; code-level independence is incomplete.
 

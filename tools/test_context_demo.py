@@ -29,7 +29,7 @@ class DemoTests(unittest.TestCase):
             # Fail even on attempted imports; missing files alone can hide swallowed errors.
             guard = """
 import importlib.abc, runpy, sys
-domain = {'context_stalker2', 'context_metadata', 'context_subsystem',
+domain = {'context_unreal_engine', 'context_metadata', 'context_subsystem',
           'context_code_refs', 'context_research_routes', 'consolidate_game_metadata'}
 class RejectDomain(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
@@ -52,13 +52,13 @@ finally:
     def test_bare_clone_reports_missing_inputs(self):
         env = checkout_environment(ROOT)
         self.assertNotIn('subsystem', self.cli(ROOT, 'context_index', '--help', env=env))
-        env[PROFILE_VARIABLE] = 'stalker2'
+        env[PROFILE_VARIABLE] = 'unreal-engine'
         missing = self.cli(ROOT, 'context_index', 'metadata-build', env=env, success=False)
         self.assertIn('Missing metadata inputs:', missing)
         missing = self.cli(ROOT, 'context_author', 'check', 'context/knowledge/sample.json', success=False)
         self.assertIn('context_demo.py', missing)
 
-    def test_stalker2_profile_preserves_cvars_docs_and_mod_sources(self):
+    def test_unreal_engine_profile_preserves_cvars_docs_and_mod_sources(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             knowledge = base / 'knowledge'

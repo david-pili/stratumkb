@@ -90,13 +90,13 @@ class ProfileBoundaries(unittest.TestCase):
                 with self.subTest(cache=cache_present, value=value):
                     self.capability['cvars'] = value
                     self.save_record()
-                    self.rejected(env, "capability field 'cvars' requires the stalker2 profile")
+                    self.rejected(env, "capability field 'cvars' requires the unreal-engine profile")
                     self.assertEqual(self.published(), previous)
         self.capability.pop('cvars')
         self.save_record()
         self.assertIn('Fresh:', self.cli(self.root, 'context_index', 'check', env=env))
 
-    def test_stalker2_explicit_and_implicit_profiles_have_equivalent_outputs(self):
+    def test_unreal_explicit_and_implicit_profiles_have_equivalent_outputs(self):
         expected = None
         for explicit in (True, False):
             env = checkout_environment(self.mods, legacy=True)
@@ -137,7 +137,7 @@ class ProfileBoundaries(unittest.TestCase):
         self.assertIn('CVar source changed', rendered)
         self.assertNotIn('Cache snapshot: 1', rendered)
 
-    def test_stalker2_invalid_cvars_preserve_previous_publication(self):
+    def test_unreal_invalid_cvars_preserve_previous_publication(self):
         env = checkout_environment(self.mods, legacy=True)
         self.cli(self.root, 'context_index', 'build', env=env)
         previous = self.published()
@@ -153,6 +153,31 @@ class ProfileBoundaries(unittest.TestCase):
                 self.save_record()
                 self.rejected(env, message)
                 self.assertEqual(self.published(), previous)
+
+    def test_old_profile_marker_requires_rebuild(self):
+        env = checkout_environment(self.mods, legacy=True)
+        self.cli(self.root, 'context_index', 'build', env=env)
+        marker = self.root / 'context/sources.json'
+        data = json.loads(marker.read_text())
+        self.assertEqual(data['profile'], 'unreal-engine')
+        data['profile'] = 'stalker2'
+        marker.write_text(json.dumps(data))
+        self.assertIn('profile changed', self.cli(self.root, 'context_index', 'check', env=env, success=False))
+        self.cli(self.root, 'context_index', 'build', env=env)
+        self.assertIn('Fresh:', self.cli(self.root, 'context_index', 'check', env=env))
+
+    def test_obsolete_settings_report_migration_guidance(self):
+        env = checkout_environment(None)
+        env['STRATUMKB_PROFILE'] = 'stalker2'
+        error = self.cli(self.root, 'context_index', '--help', env=env, success=False)
+        self.assertIn('engineering or unreal-engine', error)
+        self.assertNotIn('Traceback', error)
+        env.pop('STRATUMKB_PROFILE')
+        env['STALKER2_MODS_ROOT'] = str(self.mods)
+        error = self.cli(self.root, 'context_index', '--help', env=env, success=False)
+        self.assertIn('STALKER2_MODS_ROOT', error)
+        self.assertIn('UNREAL_ENGINE_MODS_ROOT', error)
+        self.assertNotIn('Traceback', error)
 
     def test_local_authoring_checks_selected_cache_rows_and_uses_index_decoding(self):
         env = checkout_environment(self.mods, legacy=True)

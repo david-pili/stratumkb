@@ -1,4 +1,4 @@
-"""Optional STALKER 2 adapter: corpus layout, selected Lua, and CLI extensions.
+"""Optional Unreal Engine adapter with STALKER 2 corpus and mod defaults.
 
 The engineering workflow does not discover these inputs or register these commands.
 Domain algorithms live in context_metadata, context_subsystem and

@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 
 VERSION = 1
-from context_stalker2 import CORPUS, CAPTURES
+from context_unreal_engine import CORPUS, CAPTURES
 MANIFEST = CORPUS + '/manifest.json'
 LIMIT = 2500
 

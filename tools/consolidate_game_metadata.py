@@ -3,7 +3,7 @@
 import argparse, collections, ctypes, hashlib, json, os, re, shutil, sys, tarfile, tempfile
 from pathlib import Path, PurePosixPath
 
-from context_stalker2 import CORPUS
+from context_unreal_engine import CORPUS
 
 ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / CORPUS

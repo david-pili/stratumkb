@@ -13,7 +13,7 @@ import sys
 import tarfile
 import tempfile
 
-from context_paths import checkout_environment
+from context_paths import MOD_ROOT_VARIABLE, OLD_MOD_ROOT_VARIABLE, PROFILE_VARIABLE, checkout_environment
 
 
 KNOWLEDGE = 'knowledge'
@@ -214,6 +214,11 @@ def prepare(stage, args):
     if any((knowledge / path).exists() for path in LEGACY_GENERATED):
         raise ValueError('Generated text indexes must be built in the trial')
     env = checkout_environment(workspace / source_name if source_name else None, legacy=legacy)
+    if legacy:
+        # Frozen tools can predate the profile rename; both versions select their
+        # own root implicitly without changing the historical snapshot contents.
+        env.pop(PROFILE_VARIABLE)
+        env[OLD_MOD_ROOT_VARIABLE] = env[MOD_ROOT_VARIABLE]
     for action in ('build', 'check'):
         run([sys.executable, 'tools/context_index.py', action], cwd=knowledge, env=env)
     files = inventory(workspace)

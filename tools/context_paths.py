@@ -4,23 +4,28 @@ import os
 from pathlib import Path
 
 MOD_DIRECTORIES = frozenset({'projects', 'profiles', 'benchmarks'})
-MOD_ROOT_VARIABLE = 'STALKER2_MODS_ROOT'
+MOD_ROOT_VARIABLE = 'UNREAL_ENGINE_MODS_ROOT'
+OLD_MOD_ROOT_VARIABLE = 'STALKER2_MODS_ROOT'
 SOURCE_ROOT_VARIABLE = 'STRATUMKB_SOURCE_ROOT'
 PROFILE_VARIABLE = 'STRATUMKB_PROFILE'
 
 
 def legacy_profile():
-    """Return whether environment selection enables the optional STALKER 2 profile.
+    """Return whether environment selection enables the optional Unreal Engine profile.
 
     An explicit STRATUMKB_PROFILE takes precedence and must be engineering or
-    stalker2. Otherwise a legacy mod root selects it only without a source root.
-    Raise ValueError for an unsupported explicit profile; do not inspect roots.
+    unreal-engine. Otherwise a mod root selects it only without a source root.
+    Reject unsupported profiles and an obsolete root that would silently select
+    engineering; do not inspect root paths.
     """
     profile = os.environ.get(PROFILE_VARIABLE)
     if profile is not None:
-        if profile not in {'engineering', 'stalker2'}:
-            raise ValueError(f'{PROFILE_VARIABLE} must be engineering or stalker2.')
-        return profile == 'stalker2'
+        if profile not in {'engineering', 'unreal-engine'}:
+            raise ValueError(f'{PROFILE_VARIABLE} must be engineering or unreal-engine.')
+        return profile == 'unreal-engine'
+    if (SOURCE_ROOT_VARIABLE not in os.environ and MOD_ROOT_VARIABLE not in os.environ
+            and OLD_MOD_ROOT_VARIABLE in os.environ):
+        raise ValueError(f'{OLD_MOD_ROOT_VARIABLE} is no longer supported; use {MOD_ROOT_VARIABLE}.')
     return SOURCE_ROOT_VARIABLE not in os.environ and MOD_ROOT_VARIABLE in os.environ
 
 
@@ -32,8 +37,8 @@ def checkout_environment(source, *, legacy=False):
     The source path is stringified, not validated; the caller owns its layout.
     """
     env = {name: value for name, value in os.environ.items()
-           if name not in (MOD_ROOT_VARIABLE, SOURCE_ROOT_VARIABLE, PROFILE_VARIABLE)}
-    env[PROFILE_VARIABLE] = 'stalker2' if legacy else 'engineering'
+           if name not in (MOD_ROOT_VARIABLE, OLD_MOD_ROOT_VARIABLE, SOURCE_ROOT_VARIABLE, PROFILE_VARIABLE)}
+    env[PROFILE_VARIABLE] = 'unreal-engine' if legacy else 'engineering'
     if source is not None:
         env[MOD_ROOT_VARIABLE if legacy else SOURCE_ROOT_VARIABLE] = str(source)
     env['PYTHONDONTWRITEBYTECODE'] = '1'
@@ -78,7 +83,7 @@ def mod_root(knowledge_root):
     its resolved escape from the mod root. Raise ValueError with setup guidance.
     """
     configured = os.environ.get(MOD_ROOT_VARIABLE)
-    guidance = f'Set {MOD_ROOT_VARIABLE} to the absolute path of the stalker2-mods checkout.'
+    guidance = f'Set {MOD_ROOT_VARIABLE} to the absolute path of the mod checkout.'
     if not configured or not Path(configured).is_absolute():
         raise ValueError(guidance)
     try:

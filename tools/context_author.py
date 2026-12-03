@@ -99,7 +99,7 @@ def check(root, names):
     with closing(sqlite3.connect(":memory:")) as db:
         indexed = {}
         if legacy_profile():
-            from context_stalker2 import author_cvars
+            from context_unreal_engine import author_cvars
             indexed = author_cvars(root, db, paths)
         knowledge.build_catalog(root, db, indexed, record_paths=paths)
     checked = 0

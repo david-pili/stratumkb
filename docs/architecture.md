@@ -17,9 +17,21 @@ StratumKB is a local, deterministic Python CLI and generated SQLite indexes. It 
 | UE extraction, subsystem exploration and Lua references | `tools/context_metadata.py`, `tools/context_subsystem.py`, `tools/context_research_routes.py`, `tools/context_code_refs.py` | [Artifacts](artifacts.md), [retrieval](retrieval.md#optional-stalker-2-operations) |
 | Archive inventory, preservation and consolidation | `tools/consolidate_game_metadata.py` | [Artifacts](artifacts.md) |
 
-Modules are ordinary Python files imported from `tools/`; there is no installed package or stable plugin registration API. The generic CLI still imports the STALKER 2 cache constant and demo distributions copy domain modules. These residual dependencies do not require a game corpus for engineering workspaces.
+The generic CLI and demo run with the engineering modules in `tools/`. Selecting the STALKER 2 profile enables additional commands and loads the domain modules.
 
 ## Authoritative inputs and representations
+
+```mermaid
+flowchart TD
+    T["Configured documentation and source"] --> F["FTS5 text index"]
+    R["Authored records and source pins"] --> K["Validated knowledge catalog"]
+    C["Optional STALKER 2 captures"] --> M["Capture-specific metadata index"]
+    F -->|"Lexical search"| CLI["Retrieval CLI"]
+    K -->|"Exact IDs, objectives and packets"| CLI
+    M -->|"Definition and instance lookup"| CLI
+    CLI --> A["Inspect originals and investigate"]
+    A -->|"Record evidence, conditions and open questions"| R
+```
 
 A knowledge checkout contains tools, selected local text and optionally `context/knowledge/*.json`. `context/workspace.json` selects generic text inputs. A separate source checkout is optional. The STALKER 2 profile adds local caches, UE4SS documentation, a mod checkout and an optional capture corpus; these proprietary resources are not distributed here.
 

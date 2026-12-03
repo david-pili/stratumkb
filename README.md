@@ -1,6 +1,21 @@
 # StratumKB
 
-StratumKB is a local knowledge workbench for agentic engineering. Use it to connect project knowledge to source code and documentation, give agents bounded context for a task, and evaluate changes to retrieval against identical starting workspaces.
+StratumKB helps engineering agents find original evidence and reuse what earlier investigations learned. Its Python CLI runs locally. Indexing and retrieval are deterministic and require no model service.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    S["Source, docs and captures"] --> I["Searchable text and metadata"]
+    I --> A["Agent investigation"]
+    K["Authored knowledge catalog"] -->|"Exact lookup or bounded context"| A
+    A -->|"Preserve findings with evidence"| K
+    A -->|"Follow citations"| S
+```
+
+An agent can search project text with SQLite FTS5 or look up prior research by ID, title or alias. A context packet fits selected records and source locators to a byte budget. For example, one investigation can record that the queue policy caps retry delays at 30 seconds. A later agent can retrieve that observation, open the cited policy and see when its contents have changed since the observation was recorded.
+
+The [architecture guide](docs/architecture.md) describes the indexes, evidence checks and optional domain metadata. [Evaluation snapshots](docs/evaluation.md) let you compare retrieval changes against the same starting evidence.
 
 ## Try it
 
@@ -35,10 +50,6 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 ```
 
 The CI tests use synthetic fixtures.
-
-## Architecture
-
-Original source and documentation remain authoritative. A local SQLite index supports bounded lexical search. Authored records connect engineering objectives to evidence, conditions, and unresolved questions. Rebuildable projections carry source locators so an agent can check the original behind a result. See the [architecture](docs/architecture.md) and [project goal](GOAL.md).
 
 ## Documentation and development
 

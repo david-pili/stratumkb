@@ -4,13 +4,16 @@
 
 ## Observations
 
-| Metric | Stratum | Conventional | Reduction |
-|---|---:|---:|---:|
-| Total tokens | 220,076 | 610,855 | 64.0% |
-| Uncached input tokens | 54,304 | 86,878 | 37.5% |
-| Output tokens | 1,932 | 2,889 | 33.1% |
-| Elapsed time | 68.5 s | 104.4 s | 34.4% |
-| Token-usage events | 6 | 11 | 45.5% |
+| Metric                      | Stratum   | Conventional | Reduction |
+|-----------------------------|----------:|-------------:|----------:|
+| Total tokens                | 220,076   | 610,855      | 64.0%     |
+| Input tokens                | 218,144   | 607,966      | 64.1%     |
+| Cached input                | 163,840   | 521,088      | 68.6%     |
+| Uncached input              | 54,304    | 86,878       | 37.5%     |
+| Output tokens               | 1,932     | 2,889        | 33.1%     |
+| Reasoning tokens            | 37        | 209          | 82.3%     |
+| Recorded token-usage events | 6         | 11           | 45.5%     |
+| Raw rollout file size       | 464.6 KiB | 690.0 KiB    | 32.7%     |
 
 - Voluntary, objective-dependent use of structured retrieval, subsystem discovery, exact CVar lookup and existing research.
 - More targeted implementation guidance and reuse of existing code; substantially equivalent core technical conclusion with fewer tokens and inference cycles.

@@ -70,3 +70,7 @@ Count a tool invocation separately from its underlying operations (a single buil
 ## Validation and historical results
 
 [Documentation validation](../planning/validation.md) records the latest local synthetic checks and environment. Repository CI defines Python 3.12 regression commands; a local run on another interpreter is distinct evidence. Historical comments embedded in the legacy corpus consolidator describe prior captures and attribution, not independently reproduced measurements in this checkout. No retrieval score alone establishes reduced model usage, faster end-to-end engineering or improved productivity. Retain comparable source and knowledge snapshots so a later tooling version can be evaluated on equivalent starting evidence.
+
+## Review the development workflow
+
+For the next three development tasks with an available transcript, include known-source work as well as partial or previously investigated behavior when available. For each, record the task and transcript locator, what the agent already knew, the source or prior finding it discovered (or why direct inspection sufficed), whether it verified the original, and any concrete retrieval or setup friction. Check the timing against the relevant implementation decision. When evidence of saved work is missing, leave it unknown. Review the three observations together before proposing a CLI or integration change.

@@ -9,7 +9,7 @@ instructions, roadmap, documentation, planning, implementation, tests and a
 generated function reference.
 Planning documents describe intent and historical execution state; confirm
 current behavior against implementation and appropriate checks. Optional
-STALKER 2 implementation is searchable source, but its private artifacts are
+Unreal Engine profile implementation is searchable source, but its private artifacts are
 not present or required for this workspace.
 
 Run these commands from this checkout, setting the engineering profile for
@@ -74,10 +74,13 @@ not treat the resulting workspace as unchanged under its old trial manifest.
 
 ## Authored research
 
-The initial KB contains searchable originals and no authored research.
-`goal`, `history` and `context` therefore have no curated results yet; use
-lexical search and direct source inspection. Do not interpret a retrieval
-miss as evidence that functionality is absent.
+The KB includes its first authored finding,
+`finding:feature-ablation-invariants`, with pinned implementation/test evidence.
+Retrieve it with `goal 'compare feature arms'` or `history 'feature ablation'`.
+It distinguishes evidence identity across arms from evidence integrity within
+enabled results; its scope is static inspection and synthetic fixtures, not agent
+performance or shell isolation. Use lexical search and direct source inspection
+for other objectives. A retrieval miss does not establish absent functionality.
 
 When an investigation yields a reusable mechanism, controlled result,
 meaningful failure or actionable unknown, retrieve related work first and
@@ -87,7 +90,7 @@ ref`, and validate records with `context_author.py check` before publishing.
 Follow [knowledge authoring](knowledge.md#authoring-workflow) for exact
 schemas and evidence rules. Avoid duplicating documentation as research.
 
-Next work: use this KB during a concrete StratumKB investigation and preserve
-the first useful discovery with its actual evidence and limitations. This
+Next work: reuse and extend the existing finding when investigating feature
+comparisons; preserve other worthwhile discoveries with actual evidence and limitations. This
 setup does not begin an implementation milestone or establish retrieval
 quality or agent productivity improvements.

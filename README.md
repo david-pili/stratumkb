@@ -1,10 +1,61 @@
 # StratumKB
+*Persistent knowledge and bounded context for agentic engineering.*
 
-StratumKB is a local knowledge workbench for agentic engineering. Use it to connect project knowledge to source code and documentation, give agents bounded context for a task, and evaluate changes to retrieval against identical starting workspaces.
+This project grew out of several workflow challenges and inefficiencies I've encountered during agentic coding tasks.
 
-New here? Start with [Using StratumKB with agents](docs/using-with-agents.md) for one-time setup and persistent instructions that make retrieval and relevant knowledge maintenance part of the agent’s normal workflow.
+Agents would typically begin a task by searching project documentation and source material using relatively coarse retrieval tools. Although they would often find the appropriate starting point, they would gather large volumes of unstructured text in the process, consuming context with unnecessary or redundant information.
 
-For work on StratumKB itself, this checkout includes a [project knowledge base](docs/self-knowledge.md) indexing its documentation, implementation and tests.
+New sessions working on the same task would frequently repeat much of this discovery work. Handoff documents helped maintain continuity, but were imperfect, often verbose, and introduced their own context overhead.
+
+When an agent completed a task much of the knowledge acquired during the session was not systematically retained for future use. Persistent agent instructions could help address this, but suffered from similar limitations. As accumulated information grew so did the context required to make use of it.
+
+I started this project with three broad goals:
+
+1. Enable agents to build upon previous research rather than repeatedly rediscover it.
+2. Reduce the volume of unstructured and redundant information agents consume during research.
+3. Persist knowledge across sessions without a corresponding increase in context requirements.
+
+During the initial proof of concept Codex proposed a fourth goal that I've since incorporated into the project.
+
+4. Preserve the evidence, uncertainty, and applicability of acquired knowledge so that agents can reliably build upon it.
+
+**StratumKB is a local knowledge workbench for agentic engineering designed around these goals.**
+
+It makes knowledge a persistent property of the engineering environment rather than a transient property of an agent's context.
+
+The underlying philosophy is that agent effectiveness need not scale solely with model size or reasoning capabilities. By reducing the work required of the model, we can enable agents to accomplish more with the capabilities they already have.
+## Architecture
+
+StratumKB separates information processing, knowledge representation, and retrieval from the reasoning performed by the agent. It is built around several complementary mechanisms:
+
+- **Deterministic information processing** — Source material, documentation, and engineering artifacts are processed into searchable text and structured metadata using conventional software rather than model inference.
+- **Structured knowledge representation** — Research findings, capabilities, hypotheses, experiments, and implementation guidance are maintained as structured records, independently of any particular agent or session.
+- **Hybrid retrieval** — Agents access information through full-text search, exact identifier lookup, structured queries, and goal-oriented discovery.
+- **Progressive disclosure** — Information is retrieved at increasing levels of detail as needed. Bounded context packets allow agents to acquire relevant knowledge without ingesting entire documents or research histories.
+- **Evidence and provenance** — Knowledge records retain references to supporting source material, validation conditions, and uncertainty. Source freshness checks allow agents to identify when underlying evidence has changed.
+- **Cumulative knowledge acquisition** — Agents can preserve discoveries, validated findings, and unsuccessful approaches as reusable knowledge for subsequent investigations.
+
+The underlying infrastructure uses Python, SQLite, and FTS5 without requiring embeddings, model inference, or external retrieval services.
+
+The architecture is designed to allow the knowledge corpus to grow independently of the context required to use it. Agents remain responsible for reasoning, investigation, and implementation, while StratumKB handles much of the repetitive work involved in acquiring, organizing, and retrieving information.
+
+See the [architecture guide](docs/architecture.md) for implementation details and [evaluation snapshots](docs/evaluation.md) for retrieval evaluations and regression testing.
+
+## Evaluation and current focus
+
+While StratumKB has undergone functional testing and preliminary retrieval evaluations, its effectiveness in real-world agentic engineering workflows has yet to be rigorously quantified.
+
+The current focus of the project is establishing a reproducible evaluation methodology across three areas:
+
+- **Retrieval quality** — The relevance and accuracy of information retrieved during engineering tasks.
+- **Cost efficiency** — Reductions in the overall cost of completing engineering tasks, accounting for both model usage and the overhead introduced by StratumKB.
+- **Agent performance** — Improvements in task completion and implementation quality across models of varying capabilities.
+
+Of particular interest is whether a smaller model equipped with StratumKB can perform engineering tasks that would otherwise require a more capable model.
+
+The long-term objective is to establish empirically how much agent effectiveness can be improved through better engineering infrastructure rather than increased model capacity alone.
+
+Existing evaluation methods and preliminary results are documented in [Evaluation](docs/evaluation.md).
 
 ## Try it
 
@@ -23,18 +74,13 @@ python3 tools/context_author.py ref source/src/retry.py 'def retry_delay'
 
 Choose a new demo destination each time. The demo starts with committed inputs you can use to try the [snapshot evaluation workflow](docs/evaluation.md).
 
-Generated demos contain only the generic indexing, knowledge, authoring, path and snapshot tools; they require no STALKER profile modules or game resources.
+Generated demos contain only the generic indexing, knowledge, authoring, path and snapshot tools; they require no Unreal profile modules or game resources.
 
-## Use your own project
+## Choose your workflow
 
-Keep a knowledge checkout with the StratumKB tools, project docs, and authored records. Optionally connect a separate source checkout with `STRATUMKB_SOURCE_ROOT`. Paths prefixed with `source/` resolve inside that checkout, so citations survive relocation. Other paths resolve in the knowledge checkout.
-
-- Start from the [demo taxonomy](fixtures/demo/knowledge/context/knowledge/taxonomy.json) and place your own at `context/knowledge/taxonomy.json`. Add evidence records alongside it. `context_author.py template` drafts a record, `ref` pins a source anchor, and `check` validates the result without publishing the index.
-- Set `index_paths` in `context/workspace.json` to the directories or files you want searchable. For example, `{"index_paths": ["docs", "source/src", "source/README.md"]}` selects local docs and two paths in the source checkout. Without a config, the index searches the knowledge checkout's `docs/` if present. A knowledge-only workspace needs no source checkout.
-- A documentation-only workspace needs no taxonomy or authored records. Add a taxonomy when you begin authoring structured knowledge records.
-- Run `context_index.py build` and `context_index.py check` after changing the input files. Use `goal` to find authored records, `context` for a bounded packet, `search` for text and symbols, and `read` to inspect the cited lines. Run `--help` for the full command list.
-
-For a domain-specific example, see the [optional STALKER 2 modding profile](examples/stalker2.md).
+- **Use Stratum with another project.** Configure a knowledge checkout and give the agent its source root and research instructions. [Agent setup and worked example](docs/using-with-agents.md)
+- **Develop Stratum itself.** This checkout indexes its own tools, tests, and documentation. Start with the [agent instructions](AGENTS.md) and [self-KB setup](docs/self-knowledge.md).
+- **Inspect a technical contract.** The [documentation map](#documentation-and-development) lists the guides. The [Unreal Engine example](examples/unreal-engine.md) covers the optional domain profile.
 
 ## Test
 
@@ -44,156 +90,6 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 ```
 
 The CI tests use synthetic fixtures.
-
-## Architecture
-
-StratumKB combines deterministic information processing, structured knowledge representation and evidence-grounded retrieval to provide a persistent research environment for engineering agents.
-
-Rather than relying on a model to repeatedly inspect source material, StratumKB extracts, organizes and indexes engineering resources so that agents can retrieve relevant information on demand.
-
-```mermaid
-flowchart TD
-    A[Engineering Environment]
-
-    A --> B[Artifact Generation and Collection]
-    B --> C[Authoritative Source Corpus]
-
-    C --> D[Extraction and Normalization]
-    C --> E[Authored Research]
-
-    D --> F[Structured Metadata]
-    E --> G[Knowledge Catalog]
-
-    F --> H[Retrieval Engine]
-    G --> H
-    C --> H
-
-    H --> I[Agent Interface]
-    I --> J[Research and Implementation]
-    J --> K[Validation and Experimentation]
-    K --> E
-```
-
-### Architectural Layers
-
-| Layer | Responsibility |
-| --- | --- |
-| Artifact generation | Discover, generate and collect engineering resources through domain-specific tooling. |
-| Source corpus | Preserve original artifacts, documentation, source code and provenance. |
-| Extraction | Deterministically transform engineering artifacts into searchable structured metadata. |
-| Knowledge | Represent capabilities, observations, hypotheses, experiments and findings. |
-| Retrieval | Provide objective-oriented discovery, structured queries, lexical search and exact lookup. |
-| Agent interface | Deliver bounded, task-specific context through a unified CLI. |
-| Evaluation | Measure retrieval quality, engineering correctness and agent resource efficiency. |
-
-### Generated Metadata and Authored Knowledge
-
-StratumKB separates mechanically extractable information from interpreted engineering knowledge.
-
-**Generated metadata** describes what exists within an engineering environment: symbols, interfaces, types, properties, configuration parameters, dependencies and artifact observations.
-
-**Authored knowledge** describes what has been learned: implementation mechanisms, experimental findings, validated capabilities, unsuccessful approaches and unresolved questions.
-
-Generated metadata is reproducible from authoritative sources. Authored knowledge accumulates through engineering investigations and remains explicitly linked to supporting evidence.
-
-This separation allows large engineering datasets to remain searchable without requiring individual knowledge records for every extracted entity.
-
-### Hybrid Retrieval
-
-StratumKB combines complementary retrieval strategies:
-
-- Exact identifier and structured metadata lookup.
-- SQLite FTS5 full-text search and BM25 ranking.
-- Domain and implementation-mechanism classification.
-- Objective-oriented discovery.
-- Hierarchical subsystem exploration.
-- Source and evidence navigation.
-- Bounded context generation.
-
-Retrieval is deterministic and does not require embeddings, external inference services or a particular language model.
-
-### Progressive Disclosure
-
-Agents retrieve information incrementally rather than loading entire documents, datasets or project histories into context.
-
-```mermaid
-flowchart LR
-    A[Objective] --> B[Discovery]
-    B --> C[Candidate Interfaces]
-    C --> D[Focused Context]
-    D --> E[Original Evidence]
-    E --> F[Implementation]
-```
-
-Each stage exposes sufficient information to guide the next decision. Agents can expand individual results, inspect supporting evidence or access original sources when additional detail is required.
-
-Context consumption is treated as a measurable engineering constraint rather than solely a responsibility of the language model.
-
-### Evidence and Provenance
-
-StratumKB maintains explicit distinctions between:
-
-- Static definitions and observed runtime behavior.
-- Source identity and source freshness.
-- Hypotheses and experimentally validated findings.
-- Historical observations and current compatibility.
-- Missing evidence and established negative results.
-
-Original artifacts remain authoritative. Derived representations preserve source attribution, while knowledge records retain the conditions and limitations of their supporting evidence.
-
-Content hashing, provenance manifests and deterministic index generation support reproducibility and integrity.
-
-### Cumulative Research
-
-Engineering investigations contribute reusable knowledge back into the system.
-
-```mermaid
-flowchart LR
-    A[Discover] --> B[Investigate]
-    B --> C[Implement]
-    C --> D[Validate]
-    D --> E[Preserve Knowledge]
-    E --> A
-```
-
-Successful implementations, unsuccessful approaches and experimental observations become discoverable resources for subsequent agents.
-
-Knowledge accumulates independently of individual model sessions without requiring corresponding growth in mandatory agent context.
-
-### Domain Extensibility
-
-The architecture is intended to separate reusable knowledge infrastructure from domain-specific engineering resources and discovery mechanisms.
-
-Domain adapters may provide:
-
-- Artifact generation and collection recipes.
-- Format-specific metadata extraction.
-- Domain terminology and classification.
-- Structured relationship discovery.
-- Implementation and investigation procedures.
-- Domain-specific validation and evaluation.
-
-Unreal Engine and UE4SS serve as the initial proving ground, using reflection metadata, runtime object dumps, generated SDKs, console variable inventories and existing mod implementations.
-
-The underlying techniques are applicable to other engineering domains, including systems software, infrastructure, compilers and application development.
-
-### Implementation
-
-StratumKB uses Python and SQLite to provide a local, inspectable and reproducible research environment.
-
-The current implementation includes deterministic indexing, structured knowledge records, Unreal Engine metadata extraction, subsystem discovery, knowledge-authoring utilities and reproducible evaluation infrastructure.
-
-Generalized domain adapters, artifact generation and broader engineering workspace support remain active development areas.
-
-The system remains independent of any particular AI model, provider or agent framework.
-
-### Design Philosophy
-
-StratumKB assigns deterministic work to conventional software and reserves model reasoning for problems that require interpretation, judgment and discovery.
-
-The objective is not to maximize the amount of information available to an agent, but to maximize the usefulness of the information it receives.
-
-**Make knowledge cumulative, not context.**
 
 ## Documentation and development
 
@@ -209,10 +105,11 @@ For implementation work, start with the compact [handoff](planning/handoff.md), 
 | [Retrieval](docs/retrieval.md) | Supported operations, budgets and evidence navigation |
 | [Knowledge](docs/knowledge.md) | Schemas, authoring and maintenance |
 | [Artifacts](docs/artifacts.md) | Current consolidation/extraction and planned generation |
+| [Feature policies](docs/features.md) | Cooperative capability switches and reproducible feature arms |
 | [Evaluation](docs/evaluation.md) | Regression and isolated engineering comparisons |
 | [Domain adapters](docs/domain-adapters.md) | Current coupling and extension boundaries |
 | [Validation record](planning/validation.md) | Documentation checks and limitations |
 
-Generic text/source workflows are available today. Structured UE metadata, subsystem exploration and specialized objective routes require the optional profile and its inputs. Generic adapter registration, artifact generation and model telemetry remain planned.
+Generic text/source workflows are available today. Structured Unreal Engine metadata, subsystem exploration and specialized objective routes require the optional profile and its inputs. Generic adapter registration, artifact generation and model telemetry remain planned.
 
 [MIT license](LICENSE)

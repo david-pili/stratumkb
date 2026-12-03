@@ -2,6 +2,10 @@
 
 This guide describes the implemented CLI in `tools/context_index.py`. Run it from a knowledge workspace containing these tools: the workspace root is the tool file's parent directory, not the shell's current directory. Start with the [README demo](../README.md#try-it). Generic and domain operations have different availability.
 
+[Feature policies](features.md) can disable assistance capabilities. Inspect them
+with `python3 tools/context_index.py features --json`, including before building
+an index. Missing policy configuration preserves the behavior documented below.
+
 ## Generic operations
 
 Commands below follow `python3 tools/context_index.py`. Text/catalog queries require `build`; run `check` before relying on an index after input changes.
@@ -31,9 +35,9 @@ Search splits query words and dotted terms, quotes them and joins with FTS AND; 
 
 The initial demo contains text and taxonomy but no authored evidence/capability. Its `goal` and `context` correctly report no curated match. These commands do not search source automatically in engineering mode. A no-result response establishes only the limits of that query and indexed coverage. Use direct `rg` on known original sources when it is cheaper.
 
-## Optional STALKER 2 operations
+## Optional Unreal Engine operations
 
-These commands register only with `STRATUMKB_PROFILE=stalker2`. [Setup and inputs](../examples/stalker2.md) are required; the real corpus is not in this repository. The examples below describe verified CLI forms and synthetic regression behavior, not a locally reproduced game investigation.
+These commands register only with `STRATUMKB_PROFILE=unreal-engine`. [Setup and inputs](../examples/unreal-engine.md) are required; the real corpus is not in this repository. The examples below describe verified CLI forms and synthetic regression behavior, not a locally reproduced game investigation.
 
 | Operation | Relevant arguments | Output and appropriate use |
 | --- | --- | --- |

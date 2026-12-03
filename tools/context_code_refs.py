@@ -1,12 +1,13 @@
 """Bounded, literal-only references in explicitly selected production Lua."""
 
+import context_features as features
 import hashlib
 import json
 import re
 
 from context_paths import workspace_path
 
-from context_stalker2 import SOURCE_FILES
+from context_unreal_engine import SOURCE_FILES
 MAX_SOURCE_BYTES = 2 * 1024 * 1024
 PATH = r'(/Script/[^"\'\s]+|/Game/[^"\'\s]+)'
 CALL = re.compile(r'\b(StaticFindObject|FindFirstOf|FindAllOf|RegisterHook|engine\.find)\s*\(\s*(["\'])' + PATH + r'\2\s*\)')
@@ -22,6 +23,7 @@ def references(root, target, *, sources=SOURCE_FILES):
     sources. This does not interpret Lua, computed references, execution or live
     object availability.
     """
+    features.require_switch(root, 'code_links')
     if not target.startswith(('/Script/', '/Game/')):
         raise ValueError('Use an exact Unreal object path')
     marker = json.loads((root / 'context/sources.json').read_bytes())

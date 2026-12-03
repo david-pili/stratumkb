@@ -1,4 +1,5 @@
 """Bounded, name-grounded exploration of CVar namespaces in the captured cache."""
+import context_features as features
 import collections
 import hashlib
 import json
@@ -106,6 +107,7 @@ def discover(root, db, query, group='', role_filter=None, limit=5, offset=0):
     intent and offer source follow-ups with freshness notices. Values remain
     historical and membership/roles do not establish runtime behavior.
     """
+    features.require_switch(root, 'subsystem_discovery')
     key = query if query in SUBSYSTEMS else identify(query)
     if not key:
         return 'No unambiguous supported CVar subsystem. Use goal, metadata-search, or a known symbol.'
@@ -146,7 +148,8 @@ def discover(root, db, query, group='', role_filter=None, limit=5, offset=0):
     if group: head += f' | group {group}'
     if role_filter: head += f' | role {role_filter}'
     lines = [head, 'Name-derived membership and groups; role is a heuristic intent label, not tested behavior or mutability. Values are historical snapshots.',
-             'Source: reference/cvars/cvar-cache.tsv (indexed snapshot). Next: subsystem KEY --group SELECTOR [--role ROLE]; cvar EXACT_NAME.'.replace('KEY', key)]
+             ('Source: reference/cvars/cvar-cache.tsv (indexed snapshot). Next: subsystem KEY --group SELECTOR [--role ROLE]'
+              + ('; cvar EXACT_NAME.' if features.load(root)['switches']['cvar_lookup'] else '.')).replace('KEY', key)]
     if key == 'lumen':
         lines.append('Related research: context/knowledge/lumen-live-cvar-route.json; history Lumen.')
     elif key in ('nanite', 'virtual-shadow-maps', 'texture-streaming', 'volumetric-fog', 'temporal-upscaling'):

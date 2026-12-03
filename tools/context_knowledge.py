@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from context_paths import legacy_profile, workspace_path
+import context_features as features
 
 DIRECTORY = Path("context/knowledge")
 TAXONOMY = (DIRECTORY / "taxonomy.json").as_posix()
@@ -322,8 +323,8 @@ def build_catalog(root, db, indexed_sources, *, record_paths=None):
                         "duplicate evidence link")
                 sequence(record.get("implementation", []), lambda ref: resolve(ref, pinned=False), nonempty=False)
                 if "cvars" in record:
-                    require(legacy_profile(), "capability field 'cvars' requires the stalker2 profile")
-                    from context_stalker2 import validate_cvars
+                    require(legacy_profile(), "capability field 'cvars' requires the unreal-engine profile")
+                    from context_unreal_engine import validate_cvars
                     validate_cvars(record, db, indexed_sources)
             elif kind == "evidence":
                 fields(record, (*common, "kind", "mode", "sources"), ("aliases", "artifact", "supersedes"))
@@ -462,7 +463,7 @@ def match(query, record):
     return None
 
 
-def candidates(target, rows):
+def candidates(target, rows, *, objective=True, exact=True, history=True):
     """Return sorted ranked record matches, including permitted capability evidence matches.
 
     Skip taxonomy. Linked evidence contributes exact-ID matches or explicit
@@ -470,17 +471,17 @@ def candidates(target, rows):
     """
     matches = []
     for key, (_, _, item) in rows.items():
-        if key == "taxonomy":
+        if key == "taxonomy" or (not history and record_type(key) in HISTORY_TYPES):
             continue
         choices = []
         direct = match(target, item)
-        if direct:
+        if direct and ((direct[0] == 0 and exact) or (direct[0] != 0 and objective)):
             choices.append((*direct, ""))
-        if record_type(key) == "capability":
+        if history and record_type(key) == "capability":
             for link in item["evidence"]:
                 evidence = rows[link["id"]][2]
                 linked = match(target, evidence)
-                if linked and ("aliases" in evidence or linked[0] == 0):
+                if linked and ((linked[0] == 0 and exact) or (linked[0] != 0 and objective)) and ("aliases" in evidence or linked[0] == 0):
                     choices.append((*linked, evidence["id"]))
         if choices:
             rank, reason, source = min(choices, key=lambda choice: (choice[0], bool(choice[2]), choice[2]))
@@ -546,12 +547,26 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
     Target-build matching is literal applicability information, not compatibility.
     Raise if the catalog table is absent; do not rebuild or mutate authored inputs.
     """
-    if not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'knowledge'").fetchone():
-        raise ValueError("Build the context index to enable catalog retrieval.")
-    rows = {key: (path, sha, json.loads(body))
-            for key, path, sha, body in db.execute("SELECT * FROM knowledge ORDER BY id")}
-    if not rows:
-        return 'No curated knowledge records. Use search for indexed documentation and source.'
+    policy = features.inspect(root)['effective']
+    gate = {'show': 'exact_lookup', 'history': 'research_history', 'context': 'context_packets'}
+    if command in gate:
+        features.require(root, gate[command])
+    if command == 'show' and record_type(target) in HISTORY_TYPES:
+        features.require(root, 'research_history')
+    if command == 'goal' and not any(policy[key] for key in
+                                      ('exact_lookup', 'objective_matching', 'objective_routes')):
+        raise ValueError('Feature disabled: goal retrieval (context/features.json).')
+    catalog_enabled = policy['exact_lookup'] or policy['objective_matching'] or policy['research_history']
+    rows = {}
+    if catalog_enabled:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'knowledge'").fetchone():
+            raise ValueError("Build the context index to enable catalog retrieval.")
+        rows = {key: (path, sha, json.loads(body))
+                for key, path, sha, body in db.execute("SELECT * FROM knowledge ORDER BY id")}
+    if not rows and not policy['objective_routes']:
+        message = 'No curated knowledge records. Use search for indexed documentation and source.'
+        return (packet_output([[message]], budget, (), set())
+                if command == 'context' and not catalog_enabled else message)
     check = SourceCheck(root)
     excluded = set()
     exclusion = (re.compile(r"(?<![\w-])(?:" + "|".join(map(re.escape, sorted(set(exclude)))) + r")(?![\w-])",
@@ -584,7 +599,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
 
     def history_status(key):
         """Describe supersession while checking successor freshness and respecting excluded IDs."""
-        if key not in superseded:
+        if not policy["research_history"] or key not in superseded:
             return None
         successor, reason = superseded[key]
         stale = record_status(successor)
@@ -736,6 +751,10 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
                  f"{facets[0]} / {facets[1]}", item["summary"], item["scope"]]
         lines.extend(cvar_details(item))
         for link in item["evidence"]:
+            if not policy["research_history"]:
+                # Keep source checks independent of history assistance.
+                lines.extend(source_problems(rows[link["id"]][2]))
+                continue
             evidence_id = link["id"]
             evidence = rows[evidence_id][2]
             if full or record_status(evidence_id):
@@ -754,10 +773,10 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
 
     def cvar_details(item):
         """Delegate exact CVar rendering to the domain adapter after enforcing its profile."""
-        if "cvars" not in item:
+        if not policy["cvar_lookup"] or "cvars" not in item:
             return []
-        require(legacy_profile(), "capability field 'cvars' requires the stalker2 profile")
-        from context_stalker2 import cvar_details as domain_details
+        require(legacy_profile(), "capability field 'cvars' requires the unreal-engine profile")
+        from context_unreal_engine import cvar_details as domain_details
         return domain_details(item, db, check)
 
     def packet(blocks):
@@ -787,7 +806,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
             support = related(item)
         if kind == "question":
             lines.append(check.locator(item["routes"][0]))
-        for link in support:
+        for link in support if policy["research_history"] else ():
             if allowed(link):
                 evidence = rows[link][2]
                 if stale := record_status(link):
@@ -821,7 +840,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
             if not source:
                 direct.setdefault(key, None)
                 if not stale:
-                    for link in related(rows[key][2]):
+                    for link in related(rows[key][2]) if policy["research_history"] else ():
                         linked.setdefault(link, None)
             elif not stale:
                 direct.setdefault(source, None)
@@ -851,37 +870,44 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
             blocks = [["No packet entries after exclusions." if excluded else no_match]]
         return packet(blocks)
 
-    stale = record_status("taxonomy")
+    stale = record_status("taxonomy") if "taxonomy" in rows else None
     if stale:
         return packet([[stale]]) if command == "context" else capped_output([stale])
     if command == "show":
         if target == "taxonomy" or target not in rows:
             return capped_output(["Unknown record ID. Use goal to find stable catalog IDs."])
         item = rows[target][2]
+        if record_type(target) in HISTORY_TYPES:
+            features.require(root, "research_history")
         details = (capability_details(item, full=True) if target.startswith("capability:")
                    else research_details(target, full=True))
         return capped_output(details)
 
-    matches = candidates(target, rows)
+    matches = candidates(target, rows, objective=policy['objective_matching'],
+                         exact=policy['exact_lookup'], history=policy['research_history'])
     no_match = "No curated match. Try a specific task phrase, or use search for a known symbol."
     exact = matches and matches[0][0] == 0
-    if legacy_profile() and command != "history" and not exact:
-        from context_stalker2 import objective_concepts, candidate_references
+    if policy["objective_routes"] and command != "history" and not exact:
+        from context_unreal_engine import objective_concepts, candidate_references
         concepts, selector, ambiguity = objective_concepts(objective_terms(target))
         if ambiguity:
             return packet([[ambiguity]]) if command == "context" else capped_output([ambiguity])
         if not matches:
-            matches = [entry for entry in concepts if entry[1] in rows]
-            if not matches and selector and command == "context":
+            matches = [entry for entry in concepts if entry[1] in rows
+                       and policy['objective_matching']
+                       and (policy['research_history'] or record_type(entry[1]) == 'capability')]
+            if not matches and selector and command == "context" and policy["cvar_lookup"] and policy["lexical_search"]:
                 return packet([["No curated match."], *candidate_references(root, db, check, selector)])
-            from context_subsystem import identify
-            subsystem_key = identify(target) if command in ("goal", "context") else None
+            subsystem_key = None
+            if policy['subsystem_discovery'] and command in ('goal', 'context'):
+                from context_subsystem import identify
+                subsystem_key = identify(target)
             if not matches and subsystem_key and re.search(
                     r"\b(performance|quality|settings?|controls?|cvars?|tuning|tune|memory|resource|resources)\b",
                     target, re.I):
                 line = f"No curated match. Explore CVar subsystem: subsystem {subsystem_key} (grouped cache overview)."
                 return packet([[line]]) if command == "context" else capped_output([line])
-            if not matches and command in ("goal", "context"):
+            if not matches and policy["metadata_retrieval"] and command in ("goal", "context"):
                 from context_research_routes import metadata_leads
                 lead = metadata_leads(root, target, limit=limit if command == "goal" else 5)
                 if lead:

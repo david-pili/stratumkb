@@ -9,6 +9,7 @@ from contextlib import closing
 from pathlib import Path
 
 import context_knowledge as knowledge
+import context_features as features
 from context_paths import legacy_profile
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -21,6 +22,7 @@ def template(kind, identifier):
     Empty fields are intentional authoring placeholders, not valid knowledge.
     Validate kind with ValueError; identifier/content validation happens on check.
     """
+    features.require(ROOT, 'templates')
     knowledge.require(kind in TYPES, f"supported types: {', '.join(TYPES)}")
     knowledge.require(identifier.startswith(kind + ":"), f"ID must start with {kind}:")
     knowledge.slug(identifier.partition(":")[2])
@@ -88,6 +90,7 @@ def check(root, names):
     records, dependencies and checked references. Linked historical pins are not
     all strictly rechecked. Raise on invalid inputs; write no catalog files.
     """
+    features.require(root, 'local_validation')
     selected = []
     for name in names:
         path = knowledge.workspace_path(root, name)
@@ -99,7 +102,7 @@ def check(root, names):
     with closing(sqlite3.connect(":memory:")) as db:
         indexed = {}
         if legacy_profile():
-            from context_stalker2 import author_cvars
+            from context_unreal_engine import author_cvars
             indexed = author_cvars(root, db, paths)
         knowledge.build_catalog(root, db, indexed, record_paths=paths)
     checked = 0
@@ -135,6 +138,8 @@ def main():
     validate.add_argument("paths", nargs="+")
     args = parser.parse_args()
     try:
+        features.require(ROOT, {'types': 'templates', 'template': 'templates',
+                                'ref': 'references', 'check': 'local_validation'}[args.command])
         if args.command == "types":
             print("\n".join(TYPES))
         elif args.command == "template":

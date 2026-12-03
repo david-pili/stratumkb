@@ -16,7 +16,7 @@ from context_snapshot import GENERATED, KNOWLEDGE, SOURCE
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_TOOLS = (
     'context_author.py', 'context_index.py', 'context_knowledge.py',
-    'context_paths.py', 'context_snapshot.py',
+    'context_paths.py', 'context_snapshot.py', 'context_features.py',
 )
 
 

@@ -24,7 +24,7 @@ Legacy manifests contain historical STALKER 2-specific attribution and some fixe
 
 Extraction streams large containers, preserves property variants and exact source locators (JSON pointers or byte/line spans), hashes canonical projection records, and separates definition and instance lanes. Qualified definition identity differs from capture-scoped instance addresses. Capture-local address membership is not a dependency or call edge. Type/header/SDK preservation does not imply parsing, compilation or runtime correctness.
 
-Publication, locking and verification are specified in [architecture](architecture.md#construction-and-publication). Use [metadata retrieval](retrieval.md#optional-stalker-2-operations) to distinguish projected detail from deep original resolution. Corpora are initial Unreal/UE4SS examples, not mandatory directory structures for every engineering domain.
+Publication, locking and verification are specified in [architecture](architecture.md#construction-and-publication). Use [metadata retrieval](retrieval.md#optional-unreal-engine-operations) to distinguish projected detail from deep original resolution. Corpora are initial Unreal/UE4SS examples, not mandatory directory structures for every engineering domain.
 
 ## Maintenance and availability
 

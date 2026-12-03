@@ -1,4 +1,4 @@
-"""Optional STALKER 2 adapter: corpus layout, selected Lua, and CLI extensions.
+"""Optional Unreal Engine adapter with STALKER 2 corpus and mod defaults.
 
 The engineering workflow does not discover these inputs or register these commands.
 Domain algorithms live in context_metadata, context_subsystem and
@@ -6,6 +6,7 @@ context_research_routes; this module supplies their shared workspace defaults
 and implements historical CVar cache indexing, validation and rendering.
 """
 
+import context_features as features
 import collections
 import json
 import re
@@ -108,6 +109,7 @@ def author_cvars(root, db, paths):
 
 def cvar_details(item, db, check):
     """Render curated historical CVar mappings with source checks and locators, without claiming live values."""
+    features.require_switch(check.root, 'cvar_lookup')
     lines = []
     for name in item['cvars']:
         origin, value, help_text, path, line = db.execute(
@@ -266,6 +268,8 @@ def candidate_references(root, db, check, selector):
     original sources before exposing historical cache excerpts. Return notices
     for unverifiable generations or absent hits; live behavior remains unknown.
     """
+    features.require_switch(root, 'cvar_lookup')
+    features.require_switch(root, 'lexical_search')
     try:
         result = read_text(root / "context/sources.json", check.remaining)
     except OSError:

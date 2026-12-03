@@ -27,8 +27,6 @@
 
 Retain the architecture and current agent guidance. Repeat matched, read-only trials with identical prompts, workspace, model settings and goal mode; measure token usage, elapsed time, evidence quality and discovery breadth. Treat this as a naturalistic paired evaluation, not a controlled benchmark.
 
-**Basis:** Prior comparison of Codex rollouts `01-19-39` (Stratum) and `01-28-58` (conventional); figures carried forward from that assessment, not independently recalculated for this report.
-
 # Prompt
 Research task — Environmental audio
 

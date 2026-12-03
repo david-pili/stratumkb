@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "domains": [
+    {
+      "id": "knowledge-tooling",
+      "label": "Knowledge tooling"
+    }
+  ],
+  "mechanisms": [
+    {
+      "id": "controlled-comparison",
+      "label": "Controlled comparison"
+    }
+  ]
+}

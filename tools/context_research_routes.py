@@ -1,6 +1,7 @@
 """Small, scoped objective cues for metadata discovery on catalog misses."""
 
 import re
+import context_features as features
 
 import context_metadata
 
@@ -38,6 +39,9 @@ def metadata_leads(root, objective, *, limit=5):
     uncertainty and domain-specific interpretation limits. Names do not establish
     mutation APIs, live availability or proven behavioral controls.
     """
+    state = features.load(root)['switches']
+    if not state['domain'] or not state['objective_routes'] or not state['metadata_retrieval']:
+        return None
     query = metadata_query(objective)
     if not query or not (root / 'context/metadata-current.json').is_file():
         return None
@@ -56,5 +60,8 @@ def metadata_leads(root, objective, *, limit=5):
               else 'Stamina names do not establish a drain-setting mechanism.' if query == 'stamina'
               else 'Reload names may include unrelated classes; verify weapon ownership before inferring control.' if query == 'reload'
               else 'These are definitions or assets, not proven controls.')
-    lines.append(caveat + ' Use metadata-detail ID --capture clean-ingame, then metadata-code ID for selected Lua literals.')
+    followup = ' Use metadata-detail ID --capture clean-ingame'
+    if state['code_links']:
+        followup += ', then metadata-code ID for selected Lua literals'
+    lines.append(caveat + followup + '.')
     return '\n'.join(lines)

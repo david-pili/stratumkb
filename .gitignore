@@ -6,6 +6,7 @@ __pycache__/
 /reference/
 /context/*
 !/context/workspace.json
+!/context/features.json
 !/context/knowledge/
 /research/
 /releases/

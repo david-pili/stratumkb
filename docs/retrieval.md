@@ -58,7 +58,7 @@ Optional objective routing recognizes a bounded set of concept combinations and 
 
 ## Freshness and evidence scope
 
-`check` hashes all text inputs, catalog records and citations and verifies manifest coupling; query-time checks are narrower. External source excerpts are withheld when freshness cannot be verified. Local FTS excerpts and CVar exact lookup do not independently rehash all originals. Catalog queries check selected record/reference state within a read budget and always warn that overall coverage is unchecked. Historical pinned hashes and present-file hashes remain distinct.
+`check` verifies text-index input membership and hashes, the profile, sidecars and database/manifest coupling at the time it runs. It records no verification receipt; later queries cannot establish current whole-index freshness. External source excerpts are withheld when freshness cannot be verified. Local FTS excerpts and CVar exact lookup do not independently rehash all originals. Catalog queries check selected record/reference state within a read budget and state that the query skips the full input scan. A new or changed unrelated input can remain undetected until the next `check`. Historical pinned hashes and present-file hashes remain distinct.
 
 Metadata queries use stat drift checks and projection payload checksums without hashing all original artifacts. Same-size, same-mtime changes need `metadata-check` or `metadata-resolve` to detect. Deep resolution proves the selected captured record, not live state, completeness, causality or target-build compatibility. Unavailable originals remain a verification gap even when an old projection exists.
 

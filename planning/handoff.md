@@ -43,3 +43,7 @@ Retrieve with `goal 'installed package isolation'`, `goal 'snapshot wheel virtua
 ## Next authorized boundary
 
 This installation/migration task does not start generic retrieval expansion, M2 judgments, artifact generalization, or published release infrastructure. When separately requested, resume the smallest applicable [implementation milestone](implementation.md). Historical milestone evidence remains in the validation record and Git history. Develop Stratum with an external editable virtualenv; use normal wheel/source installation for project work. Keep project-specific research out of the distribution.
+
+## Catalog query freshness wording
+
+Changed shared `COVERAGE` in `src/stratumkb/context_knowledge.py` and the freshness paragraph in `docs/retrieval.md`. Separate-process disposable acceptance covers successful check followed by all shared-notice query paths, a miss, minimum packet byte accounting, selected citation drift and unrelated input drift. See [validation](validation.md#catalog-query-freshness-wording). This wording-only increment adds no persistent state, reads or flags.

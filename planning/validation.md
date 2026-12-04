@@ -232,3 +232,11 @@ Reviewed all five evaluation writers (M4, metadata/M5, M6, M7, subsystem). Guard
 Final wheel/source-distribution hashes match the artifact identities recorded above. Installed package bytes and normal-install wheel provenance match the reviewed package sources and artifact. The external installation remains `~/.local/share/stratum/venv`; no project-local virtualenv or STALKER vendored runtime was found. The structured metadata pointer retains the previously fully verified 780,082-record projection identity; the unaffected full corpus check was not repeated.
 
 Previous 70 package/tool, 17 consolidation, 29 STALKER, and seven final-artifact checks were retained without rerunning their unaffected suites. Final ordinary-index checks cover 57 Stratum self-KB and 501 STALKER inputs, with the tooling reference checked separately. Only the self-index is refreshed after recording this review, because its indexed validation/handoff documentation changed.
+
+## Catalog query freshness wording
+
+The shared catalog notice now describes the query's skipped full input scan and points to `stratum check` for membership/hash verification. Retrieval documentation distinguishes point-in-time checks from query checks without adding state or reads.
+
+Disposable copied engineering workspace acceptance used separate CLI processes: build/check followed by show, goal, history, a goal miss and a minimum 256-byte context packet. All emitted the shared notice; UTF-8 counts including final newlines stayed within limits (minimum packet: 138 bytes). Editing the selected cited `src/stratumkb/context_knowledge.py` produced `Source changed`; editing unrelated `docs/retrieval.md` after a fresh build/check retained the query-scope notice and the next check reported that stale path. Temporary reproduction and logs: `/tmp/verify-freshness.py`, `/tmp/stratum-freshness-acceptance.log`.
+
+Validation passed: 75 tool/package tests against the candidate wheel/source distribution with the local build wheelhouse, and 17 consolidation tests. Tooling reference generation and independent freshness check passed. Final engineering build/check verified 67 source hashes. Existing SQLite ResourceWarnings were non-failing. Initial isolated build failed fetching dependencies; the successful build used `--no-isolation` with available local dependencies.

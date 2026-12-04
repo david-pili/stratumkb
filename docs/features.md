@@ -32,7 +32,7 @@ root-based calling convention and enforce policy switches themselves.
 | --- | --- | --- |
 | `retrieval` | `lexical_search`, `original_reads`, `context_packets` | `search`, `read`, `context` |
 | `knowledge` | `exact_lookup`, `objective_matching`, `research_history` | `show` and exact-ID matching; title/alias matching; `history` and research contributions |
-| `authoring` | `templates`, `references`, `local_validation` | `types`/`template`, `ref`, focused authoring `check` |
+| `authoring` | `templates`, `references`, `local_validation` | `types`/`schema`/`template`, `ref`, focused authoring `check` |
 | `domain` | `cvar_lookup`, `subsystem_discovery`, `metadata_retrieval`, `code_links`, `objective_routes` | `cvar`, `subsystem`, metadata search/detail/resolve, `metadata-code`, optional objective routing |
 
 ```sh

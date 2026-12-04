@@ -1,5 +1,11 @@
 # Validation record
 
+## Authoring schema retrieval
+
+Validated 2026-12-03 on Linux with Python 3.15.2. Built wheel and source distributions using the local setuptools backend into `/tmp/stratum-schema-dist`, installed the wheel without dependencies into a fresh external `/tmp/stratum-schema-validation` virtualenv, and ran both documented suites with that interpreter. All 71 tool/package tests and 17 consolidation tests passed. Source installation checks used the existing local backend wheelhouse. Existing SQLite ResourceWarnings remain non-failing.
+
+The new authoring regression exercises JSON output for all five types and taxonomy without an index, selected-definition isolation, unsupported kinds and the templates feature gate. Independently checked all six returned schemas against the Draft 2020-12 metaschema with the system jsonschema library and validated all nine existing taxonomy/research records against their selected schemas. This library is a validation aid and adds no runtime dependency. The complete reference also passed representative positive cases and required-field, unknown-field, negative-control, text, version, duplicate-facet and hash rejection checks. Runtime-only evidence, path and relationship checks retain their existing authority.
+
 ## Unreal Engine profile rename
 
 Validated 2026-12-02 on Linux with Python 3.15.2 and synthetic originals.

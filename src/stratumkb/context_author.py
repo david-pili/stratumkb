@@ -7,12 +7,34 @@ import sqlite3
 import sys
 from contextlib import closing
 from pathlib import Path
+from importlib.resources import files
 
 from . import context_knowledge as knowledge
 from . import context_features as features
 from .context_paths import legacy_profile
 
 TYPES = ("capability", *knowledge.HISTORY_TYPES)
+
+
+def schema(root, kind):
+    """Return a standalone Draft 2020-12 schema for one record kind or taxonomy.
+
+    Load the packaged authoring reference without requiring an index. Enforce
+    the templates feature switch and reject unsupported kinds with ValueError.
+    Source and cross-record checks remain the runtime validator's responsibility.
+    """
+    features.require(root, 'templates')
+    kinds = (*TYPES, 'taxonomy')
+    knowledge.require(kind in kinds, f"supported types: {', '.join(kinds)}")
+    reference = json.loads(files('stratumkb').joinpath('resources/knowledge.schema.json').read_text(encoding='utf-8'))
+    return {
+        '$schema': reference['$schema'],
+        'title': f'StratumKB {kind} authoring, schema version 1',
+        'description': reference['description'],
+        '$ref': f'#/$defs/{kind}',
+        '$defs': {name: value for name, value in reference['$defs'].items()
+                  if name not in kinds or name == kind},
+    }
 
 
 def template(root, kind, identifier):
@@ -118,7 +140,7 @@ def check(root, names):
 
 
 def main(root, argv=None):
-    """Dispatch types, template, ref or focused check and print their results.
+    """Dispatch types, schema, template, ref or focused check and print results.
 
     References use unique original anchors and computed hashes. Exit nonzero for
     schema, path, reference, I/O or SQLite errors; templates are printed unsaved.
@@ -126,6 +148,8 @@ def main(root, argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("types")
+    specification = sub.add_parser("schema", help="print the JSON Schema for a record type or taxonomy")
+    specification.add_argument("kind", choices=(*TYPES, 'taxonomy'))
     draft = sub.add_parser("template", help="print a JSON draft; fill placeholders before checking")
     draft.add_argument("kind", choices=TYPES)
     draft.add_argument("id")
@@ -137,10 +161,12 @@ def main(root, argv=None):
     validate.add_argument("paths", nargs="+")
     args = parser.parse_args(argv)
     try:
-        features.require(root, {'types': 'templates', 'template': 'templates',
+        features.require(root, {'types': 'templates', 'schema': 'templates', 'template': 'templates',
                                 'ref': 'references', 'check': 'local_validation'}[args.command])
         if args.command == "types":
             print("\n".join(TYPES))
+        elif args.command == "schema":
+            print(json.dumps(schema(root, args.kind), indent=2, ensure_ascii=False))
         elif args.command == "template":
             print(json.dumps(template(root, args.kind, args.id), indent=2, ensure_ascii=False))
         elif args.command == "ref":

@@ -1,0 +1,616 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StratumKB knowledge authoring, schema version 1",
+  "description": "Reference for a single authored record or taxonomy. Associate this schema externally with JSON files. Authored objects reject extra keys, including $schema and generated fields. Runtime validation remains authoritative for Unicode printability, path/anchor resolution, hashes, profile extensions, unique linked IDs, catalog relationships, supersession and evidence promotion. Use stratum author ref and stratum author check, then build/check the coherent catalog.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/taxonomy"
+    },
+    {
+      "$ref": "#/$defs/capability"
+    },
+    {
+      "$ref": "#/$defs/evidence"
+    },
+    {
+      "$ref": "#/$defs/experiment"
+    },
+    {
+      "$ref": "#/$defs/finding"
+    },
+    {
+      "$ref": "#/$defs/question"
+    }
+  ],
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "allOf": [
+        {
+          "pattern": "\\S"
+        },
+        {
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+        }
+      ],
+      "description": "Nonempty printable text. Stratum additionally enforces Python str.isprintable() and rejects whitespace-only strings."
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "lead": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Canonical workspace-relative logical path, resolved by Stratum. The source/ prefix selects an external source checkout. Requires a supported text suffix, containment, an available original and the runtime read-size limit."
+        },
+        "anchor": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [
+        "path",
+        "anchor"
+      ],
+      "additionalProperties": false,
+      "description": "Unpinned navigation lead. Anchor must uniquely identify literal text in the original."
+    },
+    "pin": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Canonical workspace-relative logical path, resolved by Stratum. The source/ prefix selects an external source checkout. Requires a supported text suffix, containment, an available original and the runtime read-size limit."
+        },
+        "anchor": {
+          "$ref": "#/$defs/text"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "path",
+        "anchor",
+        "sha256"
+      ],
+      "additionalProperties": false,
+      "description": "Pinned source reference. Generate with stratum author ref. The digest identifies the complete original byte stream."
+    },
+    "facet": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/slug"
+        },
+        "label": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "evidenceLink": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^(?:evidence):[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "role": {
+          "enum": [
+            "support",
+            "contradiction",
+            "context"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "role"
+      ],
+      "additionalProperties": false
+    },
+    "supersession": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^(?:evidence|experiment|finding|question):[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "reason": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [
+        "id",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "taxonomy": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/facet"
+          },
+          "minItems": 1
+        },
+        "mechanisms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/facet"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "schema_version",
+        "domains",
+        "mechanisms"
+      ],
+      "additionalProperties": false,
+      "description": "Save as context/knowledge/taxonomy.json. IDs must be unique within each independent facet list. Cross-entry ID uniqueness is checked by Stratum."
+    },
+    "capability": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(?:capability):[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "title": {
+          "$ref": "#/$defs/text"
+        },
+        "summary": {
+          "$ref": "#/$defs/text"
+        },
+        "scope": {
+          "$ref": "#/$defs/text"
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/slug"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "mechanisms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/slug"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 1
+        },
+        "validation": {
+          "enum": [
+            "hypothetical",
+            "static_observed"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidenceLink"
+          },
+          "minItems": 1
+        },
+        "implementation": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/lead"
+          },
+          "minItems": 0
+        },
+        "cvars": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Optional Unreal Engine profile extension. Engineering mode rejects this field. Names must match the domain cache exactly."
+        }
+      },
+      "required": [
+        "schema_version",
+        "id",
+        "title",
+        "summary",
+        "scope",
+        "domains",
+        "mechanisms",
+        "aliases",
+        "validation",
+        "evidence"
+      ],
+      "additionalProperties": false,
+      "title": "Capability record",
+      "description": "Domains and mechanisms reference independent local taxonomy facets. Evidence IDs must be unique, resolve to evidence records, and obey static-support promotion rules. A static_observed capability requires static support."
+    },
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(?:evidence):[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "title": {
+          "$ref": "#/$defs/text"
+        },
+        "summary": {
+          "$ref": "#/$defs/text"
+        },
+        "scope": {
+          "$ref": "#/$defs/text"
+        },
+        "kind": {
+          "const": "observation"
+        },
+        "mode": {
+          "enum": [
+            "static",
+            "reported"
+          ]
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pin"
+          },
+          "minItems": 1
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 0
+        },
+        "supersedes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/supersession"
+          },
+          "minItems": 1
+        },
+        "artifact": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [
+        "schema_version",
+        "id",
+        "title",
+        "summary",
+        "scope",
+        "kind",
+        "mode",
+        "sources"
+      ],
+      "additionalProperties": false,
+      "title": "Evidence record"
+    },
+    "experiment": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(?:experiment):[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "title": {
+          "$ref": "#/$defs/text"
+        },
+        "summary": {
+          "$ref": "#/$defs/text"
+        },
+        "scope": {
+          "$ref": "#/$defs/text"
+        },
+        "claim": {
+          "$ref": "#/$defs/text"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "build": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "procedure": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 1
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 1
+        },
+        "result": {
+          "$ref": "#/$defs/text"
+        },
+        "outcome": {
+          "enum": [
+            "positive",
+            "negative",
+            "inconclusive"
+          ]
+        },
+        "originals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pin"
+          },
+          "minItems": 1
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 0
+        },
+        "supersedes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/supersession"
+          },
+          "minItems": 1
+        },
+        "controls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 0
+        },
+        "restoration": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [
+        "schema_version",
+        "id",
+        "title",
+        "summary",
+        "scope",
+        "claim",
+        "target",
+        "build",
+        "procedure",
+        "conditions",
+        "result",
+        "outcome",
+        "originals"
+      ],
+      "additionalProperties": false,
+      "title": "Experiment record",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "negative"
+              }
+            },
+            "required": [
+              "outcome"
+            ]
+          },
+          "then": {
+            "required": [
+              "controls"
+            ],
+            "properties": {
+              "controls": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "finding": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(?:finding):[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "title": {
+          "$ref": "#/$defs/text"
+        },
+        "summary": {
+          "$ref": "#/$defs/text"
+        },
+        "scope": {
+          "$ref": "#/$defs/text"
+        },
+        "claim": {
+          "$ref": "#/$defs/text"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "build": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "validation": {
+          "enum": [
+            "supported",
+            "runtime_observed",
+            "experimentally_validated",
+            "contradicted_under_conditions"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:evidence|experiment):[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 0
+        },
+        "supersedes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/supersession"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "schema_version",
+        "id",
+        "title",
+        "summary",
+        "scope",
+        "claim",
+        "target",
+        "build",
+        "validation",
+        "evidence"
+      ],
+      "additionalProperties": false,
+      "title": "Finding record",
+      "description": "Links require independently checked claim, scope, target, build, mode and outcome consistency. Static evidence supports only supported findings with matching summary/scope and null target/build."
+    },
+    "question": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(?:question):[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "title": {
+          "$ref": "#/$defs/text"
+        },
+        "summary": {
+          "$ref": "#/$defs/text"
+        },
+        "scope": {
+          "$ref": "#/$defs/text"
+        },
+        "next_check": {
+          "$ref": "#/$defs/text"
+        },
+        "routes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/lead"
+          },
+          "minItems": 1
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 0
+        },
+        "supersedes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/supersession"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "schema_version",
+        "id",
+        "title",
+        "summary",
+        "scope",
+        "next_check",
+        "routes"
+      ],
+      "additionalProperties": false,
+      "title": "Question record"
+    }
+  }
+}

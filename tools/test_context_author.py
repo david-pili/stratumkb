@@ -3,9 +3,11 @@
 import json
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 
-from stratumkb.context_author import check, template
+from stratumkb.context_author import TYPES, check, main, schema, template
 from stratumkb.context_knowledge import digest, inspect_reference
 
 
@@ -36,6 +38,25 @@ class AuthorTests(unittest.TestCase):
             self.assertEqual(draft["summary"], "")
         self.assertEqual(template(self.root, "experiment", "experiment:sample")["result"], "")
         self.assertEqual(template(self.root, "finding", "finding:sample")["evidence"], [])
+
+    def test_schema_command_without_index_and_feature_gate(self):
+        for kind in (*TYPES, 'taxonomy'):
+            output = StringIO()
+            with redirect_stdout(output):
+                main(self.root, ['schema', kind])
+            result = json.loads(output.getvalue())
+            self.assertEqual(result['$ref'], f'#/$defs/{kind}')
+            self.assertEqual(set(result['$defs']) & {*TYPES, 'taxonomy'}, {kind})
+            if kind != 'taxonomy':
+                self.assertIn('scope', result['$defs'][kind]['required'])
+            self.assertFalse(result['$defs'][kind]['additionalProperties'])
+            self.assertIn('pin', result['$defs'])
+        with self.assertRaisesRegex(ValueError, 'supported types'):
+            schema(self.root, 'unsupported')
+        (self.root / 'context/features.json').write_text(json.dumps({
+            'schema_version': 1, 'switches': {'templates': False}}))
+        with self.assertRaisesRegex(ValueError, 'Feature disabled: templates'):
+            schema(self.root, 'finding')
 
     def test_reference_diagnostics(self):
         ref = {"path": "research/note.txt", "anchor": "Unique evidence line",

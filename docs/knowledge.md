@@ -1,6 +1,10 @@
 # Knowledge
 
-Authored JSON records preserve engineering judgments and research; generated metadata preserves mechanically extracted definitions and observations. Neither replaces authoritative original evidence. Schema version 1 is enforced by `src/stratumkb/context_knowledge.py`; `src/stratumkb/context_author.py` provides drafts and focused validation. There is no separate JSON Schema file.
+Authored JSON records preserve engineering judgments and research; generated metadata preserves mechanically extracted definitions and observations. Neither replaces authoritative original evidence. Schema version 1 is enforced by `src/stratumkb/context_knowledge.py`; `src/stratumkb/context_author.py` provides drafts and focused validation.
+
+Run `stratum author schema finding` to retrieve a standalone JSON Schema for the type you are creating. Supported selections are `capability`, `evidence`, `experiment`, `finding`, `question` and `taxonomy`. This command requires no index and uses the `templates` feature switch. The [packaged authoring JSON Schema](../src/stratumkb/resources/knowledge.schema.json) uses JSON Schema Draft 2020-12 and supplies the shared definitions. Associate the returned schema through editor or validator configuration. Authored records accept exactly their documented fields, so adding a `$schema` field to a record fails Stratum validation.
+
+The schema includes the optional Unreal Engine `cvars` extension with its profile restriction documented. Use `stratum author ref` to construct source references and `stratum author check` to validate records against originals and linked records. Runtime checks additionally enforce path containment, anchor uniqueness, source availability and size, pins, taxonomy membership, linked-ID uniqueness, supersession and evidence promotion. Full `build`/`check` remains necessary for catalog publication and freshness. Printable text follows Python's `str.isprintable()` in the runtime; the schema rejects whitespace-only text and control characters but requires runtime validation for the full Unicode rule.
 
 ## Types and taxonomy
 
@@ -65,7 +69,7 @@ The exact fixture hash is only valid for unchanged demo documentation; use `ref`
 ## Authoring workflow
 
 1. Retrieve related records with `goal` and `history`. Preserve reusable mechanisms, controlled observations, negative/inconclusive results, limitations and actionable unknowns. Ordinary source facts, mechanically extractable inventories and routine checks rarely justify new records.
-2. Stabilize source files and scope first. Run `stratum author types` or `template finding finding:retry-result` once to obtain the exact field shape; fill placeholders without adding unsupported fields.
+2. Stabilize source files and scope first. Run `stratum author types` to list record types, `stratum author schema finding` for the field rules, or `stratum author template finding finding:retry-result` for a draft. Fill placeholders without adding unsupported fields.
 3. Construct references with `stratum author ref source/src/retry.py 'def retry_delay'`. Capture originals for experiments before authoring findings.
 4. Run `stratum author check context/knowledge/bounded-retries.json context/knowledge/retry-runtime.json`. This validates selected records and their forward evidence/supersession links in memory, and strictly checks selected references without publishing. It does not prove whole-catalog consistency or strictly check every linked record's historical pins.
 5. Review the claim against originals, then run `stratum build` and `stratum check` once for the coherent batch. Inspect `show capability:bounded-retries` and its evidence. Commit authored inputs, not generated projections.

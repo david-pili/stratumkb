@@ -1,5 +1,11 @@
 # Implementation handoff
 
+## Authoring schema retrieval
+
+Added `stratum author schema TYPE` for capability, evidence, experiment, finding, question and taxonomy. `context_author.schema` returns a standalone Draft 2020-12 schema with the selected definition and shared helpers. The canonical schema lives in `src/stratumkb/resources/knowledge.schema.json` and ships in wheel/source packages. Schema retrieval uses the templates policy gate and requires no index. Source/evidence validation remains in the existing authoring and catalog checks. See [validation](validation.md#authoring-schema-retrieval).
+
+Validated from a fresh external wheel installation with 71 tool/package tests and 17 consolidation tests. The operational installation at `~/.local/share/stratum/venv` still contains the previously installed release. The candidate distributions and validation installation are temporary under `/tmp/stratum-schema-dist` and `/tmp/stratum-schema-validation`. This increment leaves M2 as the next planned milestone requiring separate authorization.
+
 ## External virtualenv installation
 
 Complete: StratumKB 0.1.0 is an installable, dependency-free Python package with the `stratum` CLI and equivalent `python -m stratumkb` entry point. Runtime code lives in `src/stratumkb/`; `tools/` contains development regressions. The operational installation is `~/.local/share/stratum/venv`, outside all project and knowledge checkouts. Local wheels/source distributions live in ignored `dist/`. No PyPI release was published.

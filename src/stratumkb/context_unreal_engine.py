@@ -107,6 +107,40 @@ def author_cvars(root, db, paths):
     return {CVAR_CACHE: {'sha256': digest(raw)}}
 
 
+def cvar_reference(root, name):
+    """Resolve an exact cached name to a pinned literal reference and source line.
+
+    Require reference and CVar policy switches, read within the citation limit,
+    and decode selected rows with the existing cache parser. Choose a unique
+    printable original field, preferring the name then help, because citation
+    anchors cannot contain TSV delimiters. Reject absent/duplicate names or
+    fields that cannot locate this row uniquely. Strictly re-read the original
+    to verify its digest before returning. No index or live engine is required.
+    """
+    features.require_switch(root, 'references')
+    features.require_switch(root, 'cvar_lookup')
+    knowledge.string(name)
+    path = workspace_path(root, CVAR_CACHE)
+    result = read_text(path, knowledge.READ_LIMIT)
+    knowledge.require(result is not None, f'cited text exceeds {knowledge.READ_LIMIT} bytes: {CVAR_CACHE}')
+    raw, complete = result
+    knowledge.require(complete, f'cited text changed during read: {CVAR_CACHE}')
+    lines = raw.decode('utf-8-sig').replace('\r\n', '\n').replace('\r', '\n').split('\n')
+    rows = list(cache_rows(lines, wanted={name}))
+    knowledge.require(rows, f'unknown exact CVar name {name}')
+    knowledge.require(len(rows) == 1, f'duplicate exact CVar name {name}')
+    number = rows[0][-1]
+    cells = lines[number - 1].split('\t', 3)
+    anchor = next((cells[index] for index in (0, 3, 1, 2)
+                   if cells[index].strip() and cells[index].isprintable()
+                   and knowledge.anchor_line(raw, cells[index]) == number), None)
+    knowledge.require(anchor is not None,
+                      f'no unique printable literal field for CVar {name} in {CVAR_CACHE}:{number}')
+    reference = {'path': CVAR_CACHE, 'anchor': anchor, 'sha256': digest(raw)}
+    _, _, line = knowledge.inspect_reference(root, reference, pinned=True, strict=True)
+    return reference, line
+
+
 def cvar_details(item, db, check):
     """Render curated historical CVar mappings with source checks and locators, without claiming live values."""
     features.require_switch(check.root, 'cvar_lookup')

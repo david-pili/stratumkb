@@ -154,12 +154,18 @@ def main(root, argv=None):
     draft.add_argument("kind", choices=TYPES)
     draft.add_argument("id")
     ref = sub.add_parser("ref", help="print a source reference after a unique literal anchor check")
-    ref.add_argument("path")
-    ref.add_argument("anchor")
+    ref.add_argument("path", nargs='?')
+    ref.add_argument("anchor", nargs='?')
+    ref.add_argument("--cvar", metavar='NAME', help="resolve an exact CVar from the Unreal Engine cache")
     ref.add_argument("--unpinned", action="store_true", help="for question routes or implementation leads")
     validate = sub.add_parser("check", help="check selected records and forward links, without rebuilding")
     validate.add_argument("paths", nargs="+")
     args = parser.parse_args(argv)
+    if args.command == 'ref':
+        if args.cvar is not None and (args.path is not None or args.anchor is not None):
+            parser.error('ref --cvar NAME cannot be combined with PATH ANCHOR')
+        if args.cvar is None and (args.path is None or args.anchor is None):
+            parser.error('ref requires PATH ANCHOR or --cvar NAME')
     try:
         features.require(root, {'types': 'templates', 'schema': 'templates', 'template': 'templates',
                                 'ref': 'references', 'check': 'local_validation'}[args.command])
@@ -170,10 +176,17 @@ def main(root, argv=None):
         elif args.command == "template":
             print(json.dumps(template(root, args.kind, args.id), indent=2, ensure_ascii=False))
         elif args.command == "ref":
-            item = {"path": args.path, "anchor": args.anchor}
-            sha, _, line = knowledge.inspect_reference(root, item, pinned=False, strict=True)
-            if not args.unpinned:
-                item["sha256"] = sha
+            if args.cvar is not None:
+                knowledge.require(legacy_profile(), 'ref --cvar requires the unreal-engine profile')
+                features.require(root, 'cvar_lookup')
+                from .context_unreal_engine import cvar_reference
+                item, line = cvar_reference(root, args.cvar)
+            else:
+                item = {"path": args.path, "anchor": args.anchor}
+                sha, _, line = knowledge.inspect_reference(root, item, pinned=False, strict=True)
+                item['sha256'] = sha
+            if args.unpinned:
+                del item['sha256']
             print(json.dumps(item, indent=2, ensure_ascii=False))
             print(f"Resolved line {line}.", file=sys.stderr)
         else:

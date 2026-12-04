@@ -60,6 +60,9 @@ a switch for evidence integrity. Generic `build`/`check` and domain
 `check` is separately gated. Builds use the same inputs and produce equivalent
 indexes across feature arms. Policy is excluded from searchable input discovery.
 
+Structured reference construction with `author ref --cvar NAME` requires both
+`references` and `cvar_lookup`, plus the Unreal Engine profile at CLI dispatch.
+
 ## Prepare arms
 
 Use the [snapshot workflow](evaluation.md) to freeze source and knowledge once,

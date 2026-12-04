@@ -1,5 +1,13 @@
 # Validation record
 
+## Structured CVar reference construction
+
+Validated 2026-12-03 on Linux with Python 3.15.2. Built wheel/source distributions into `/tmp/stratum-cvar-dist`, installed the candidate wheel in the external `/tmp/stratum-schema-validation` environment and ran both documented suites. All 75 tool/package tests and 17 consolidation tests passed. Source-installation coverage used the existing offline backend wheelhouse. Existing SQLite ResourceWarnings remain non-failing.
+
+Four focused authoring regressions exercise exact-name construction without an index, repeated name occurrences, BOM/CRLF and literal cell escapes, strict evidence-record compatibility, unpinned output, missing/wrong-case names, duplicate and malformed rows, nonunique printable fields, source mutation between selection and verification, profile/policy gates before cache access and invalid argument combinations. A cached CVar reference identifies static source evidence and establishes no runtime value or behavior.
+
+The candidate and then operational installed commands both resolved `r.TSR.History.ScreenPercentage` against the STALKER knowledge checkout to `reference/cvars/cvar-cache.tsv:5899`, using its unique original help field. The verified original digest was `5f2b4d50290449ab95a2856bbf658bd8a800b578662fe7a3303c2cdf76ac605b`. This was a read-only source check. The tested wheel was installed normally into `~/.local/share/stratum/venv`, making both schema retrieval and structured CVar reference construction available. Historical distribution artifacts remain separate.
+
 ## Authoring schema retrieval
 
 Validated 2026-12-03 on Linux with Python 3.15.2. Built wheel and source distributions using the local setuptools backend into `/tmp/stratum-schema-dist`, installed the wheel without dependencies into a fresh external `/tmp/stratum-schema-validation` virtualenv, and ran both documented suites with that interpreter. All 71 tool/package tests and 17 consolidation tests passed. Source installation checks used the existing local backend wheelhouse. Existing SQLite ResourceWarnings remain non-failing.

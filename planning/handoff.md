@@ -1,10 +1,16 @@
 # Implementation handoff
 
+## Structured CVar reference construction
+
+Added `stratum author ref --cvar NAME` with optional `--unpinned`. The Unreal Engine adapter resolves an exact case-sensitive cache name, selects a unique printable original field, and strictly verifies the file digest before returning the existing reference shape. CLI dispatch requires the Unreal Engine profile and both references/CVar feature switches. Missing or duplicate names, ambiguous fields and source drift fail explicitly. The original PATH ANCHOR form remains supported. See [validation](validation.md#structured-cvar-reference-construction).
+
+All 75 tool/package tests and 17 consolidation tests passed from a fresh candidate wheel installation. The tested wheel was subsequently installed into the operational `~/.local/share/stratum/venv`, including schema retrieval from the previous increment. Its installed command resolves the reported TSR CVar to the original cache at line 5899. Source artifacts and historical research records were preserved. M2 remains the next planned milestone requiring separate authorization.
+
 ## Authoring schema retrieval
 
 Added `stratum author schema TYPE` for capability, evidence, experiment, finding, question and taxonomy. `context_author.schema` returns a standalone Draft 2020-12 schema with the selected definition and shared helpers. The canonical schema lives in `src/stratumkb/resources/knowledge.schema.json` and ships in wheel/source packages. Schema retrieval uses the templates policy gate and requires no index. Source/evidence validation remains in the existing authoring and catalog checks. See [validation](validation.md#authoring-schema-retrieval).
 
-Validated from a fresh external wheel installation with 71 tool/package tests and 17 consolidation tests. The operational installation at `~/.local/share/stratum/venv` still contains the previously installed release. The candidate distributions and validation installation are temporary under `/tmp/stratum-schema-dist` and `/tmp/stratum-schema-validation`. This increment leaves M2 as the next planned milestone requiring separate authorization.
+Validated from a fresh external wheel installation with 71 tool/package tests and 17 consolidation tests. The operational installation retained the previously installed release at that point; the later CVar increment above installs both changes. The original candidate distributions were temporary under `/tmp/stratum-schema-dist`. This increment leaves M2 as the next planned milestone requiring separate authorization.
 
 ## External virtualenv installation
 

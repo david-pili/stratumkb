@@ -18,10 +18,12 @@ Commands below follow `stratum`. Text/catalog queries require `build`; run `chec
 | `read PATH --line 1 --lines 45` | Read original text; line positive, lines 1–200 | Numbered lines; at most 2 MiB input; no index required, but indexed external files are checked for drift when an index exists |
 | `goal QUERY --limit 3` | Discover authored records by exact ID, title or alias phrases; limit 1–5 | Ranked IDs, match reasons, scope, validation and evidence directions |
 | `show ID --target-build LABEL` | Exact catalog lookup; build optional | Record detail, evidence and source locators; unknown IDs return guidance |
+| `show evidence:ID --sources --budget 2500` | Expand this evidence record’s direct pinned originals in authored order | Numbered passages, pin and boundary status; 256–16384 UTF-8 bytes including the final newline |
+| `show evidence:ID --source N --budget 2500` | Inspect one source by its one-based authored index | Spends the passage budget on that original; does not repeat the full record |
 | `history QUERY --limit 3 --target-build LABEL` | Retrieve observations, experiments, findings and questions, including linked evidence | Conditions, outcomes, supersession and conflict warnings; same matching limitations as `goal` |
 | `context QUERY --budget 2500 --exclude ID` | Task packet; budget 256–16384 UTF-8 bytes; repeat `--exclude` or pass multiple IDs | Complete entries fitted to budget, deduplicated locators, exclusion/omission counts and follow-up routes |
 
-`goal`, `show` and `history` cap reports at 2,500 bytes; detail can be omitted. `context` defaults to that budget and includes the final newline in its packet budget when records exist. Empty catalogs return a short guidance string instead. None of these byte limits is a model-token limit.
+`goal`, ordinary `show` and `history` cap reports at 2,500 bytes; detail can be omitted. `context` defaults to that budget and includes the final newline in its packet budget when records exist. Empty catalogs return a short guidance string instead. None of these byte limits is a model-token limit.
 
 Search splits query words and dotted terms, quotes them and joins with FTS AND; it does not expose arbitrary FTS query syntax. Ranking uses SQLite BM25 and stable path/line tie breaks. Source symbol maps recognize simple Python and Lua declarations heuristically; they are not language-server indexes or generic exact symbol resolvers. Use `search` to locate a symbol, then inspect it. Exact authored lookup is `show`; exact CVar lookup is optional profile functionality.
 
@@ -63,3 +65,39 @@ Optional objective routing recognizes a bounded set of concept combinations and 
 Metadata queries use stat drift checks and projection payload checksums without hashing all original artifacts. Same-size, same-mtime changes need `metadata-check` or `metadata-resolve` to detect. Deep resolution proves the selected captured record, not live state, completeness, causality or target-build compatibility. Unavailable originals remain a verification gap even when an old projection exists.
 
 Serialize builds. Review changed sources, run the appropriate build/check pair, and retry the bounded query. Do not repair an index manually. See [publication contracts](architecture.md#construction-and-publication) and [artifact maintenance](artifacts.md#maintenance-and-availability).
+
+## Inspecting pinned evidence
+
+Use `show evidence:ID --sources` to follow the evidence record’s own pins, or
+`show evidence:ID --source 4 --budget 6000` to inspect a later reference directly.
+The default is 2,500 UTF-8 bytes. `--sources` and `--source` conflict; `--budget`
+on ordinary `show`, non-evidence IDs and out-of-range source numbers are rejected.
+Expansion requires `exact_lookup`, `research_history` and `original_reads` at both
+the CLI and callable query boundary. It does not traverse supporting records.
+
+All-sources output retains the observation mode (including reported), summary
+and scope. Each passage identifies its authored source number, logical path,
+literal anchor, current line range and pin status. A stale record or taxonomy
+cannot supply trusted selectors. Each selected original is read once into a
+query-local buffer shared by hashing, literal anchor resolution and rendering;
+two anchors in one file share that buffer and the aggregate 2 MiB read allowance.
+Post-build drift and historical pin mismatches after rebuild withhold the text.
+Review the inputs, build and check before reuse; historical pins are preserved.
+Missing, unreadable, oversized, undecodable and unresolved originals produce
+individual diagnostics while other selected references remain eligible.
+
+A uniquely resolved anchor always supports a labeled context window. Named Lua
+functions can yield a complete supported unit, including nested blocks and
+callbacks. The conservative lexer scans prior context and ignores strings and
+comments, including long brackets. Uncertain lexical or block state falls back
+to anchor context with a reason. This is a boundary recognizer, not a Lua syntax
+validator or claim grader; other languages and interior anchors use context.
+
+The output budget includes metadata, numbered lines, notices, separators and
+the final newline. Each reference gets a preview opportunity before remaining
+space goes to complete passages that fit. Small budgets return omission guidance.
+Oversized paths, anchors and lines are explicitly truncated for display; they
+are not offered as executable commands. Follow the source selector on the same
+ID with a larger budget, or use the full original locator with numbered `read`
+for remaining lines (at most 200 per read). At the maximum expansion budget,
+long passages can still require `read`. Ordinary `show` keeps its existing cap.

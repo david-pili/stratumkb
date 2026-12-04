@@ -375,6 +375,7 @@ class SourceCheck:
         self.root = root
         self.remaining = READ_LIMIT
         self.seen = {}
+        self.buffers = {}
         self.locators = set()
 
     def status(self, path, expected):
@@ -397,6 +398,8 @@ class SourceCheck:
                 else:
                     raw, complete = result
                     self.remaining -= len(raw)
+                    if complete:
+                        self.buffers[path] = raw
                     self.seen[path] = ("verified", digest(raw)) if complete else ("unverified", None)
         status, actual = self.seen[path]
         if status == "verified" and actual != expected:
@@ -538,15 +541,25 @@ def packet_output(blocks, budget, excluded, locators):
     return "\n".join(lines)
 
 
-def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), target_build=None):
+def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), target_build=None, sources=False, source=None):
     """Render goal, show, history or context results from the generated catalog.
 
     Use query-local selected-source checks, explicit evidence/history status and
     bounded output; context also supports exclusions and a byte budget. Optional
     legacy routes can suggest CVar/subsystem/metadata leads on a curated miss.
+    Show sources/source expand only direct pinned evidence originals from verified
+    buffers; source is a one-based authored index and budget includes stdout newline.
     Target-build matching is literal applicability information, not compatibility.
     Raise if the catalog table is absent; do not rebuild or mutate authored inputs.
     """
+    expanding = sources or source is not None
+    if expanding:
+        require(command == 'show' and record_type(target) == 'evidence',
+                'Source expansion requires show evidence:ID.')
+        require(not (sources and source is not None), 'Conflicting source selectors.')
+        require(MIN_PACKET <= budget <= MAX_PACKET, 'Invalid expansion byte budget.')
+        for feature in ('exact_lookup', 'research_history', 'original_reads'):
+            features.require(root, feature)
     policy = features.inspect(root)['effective']
     gate = {'show': 'exact_lookup', 'history': 'research_history', 'context': 'context_packets'}
     if command in gate:
@@ -872,13 +885,22 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
 
     stale = record_status("taxonomy") if "taxonomy" in rows else None
     if stale:
-        return packet([[stale]]) if command == "context" else capped_output([stale])
+        return (expansion_notice(stale, budget) if expanding else
+                packet([[stale]]) if command == "context" else capped_output([stale]))
     if command == "show":
         if target == "taxonomy" or target not in rows:
             return capped_output(["Unknown record ID. Use goal to find stable catalog IDs."])
         item = rows[target][2]
         if record_type(target) in HISTORY_TYPES:
             features.require(root, "research_history")
+        if expanding:
+            stale = record_status(target)
+            if stale:
+                return expansion_notice(stale, budget)
+            if source is not None:
+                require(isinstance(source, int) and 1 <= source <= len(item['sources']),
+                        'Source index outside authored source list.')
+            return expand_sources(target, item, check, budget, source=source)
         details = (capability_details(item, full=True) if target.startswith("capability:")
                    else research_details(target, full=True))
         return capped_output(details)
@@ -954,3 +976,123 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
         if len(blocks) == limit:
             break
     return capped_output(blocks)
+
+
+def bounded_text(value, size):
+    """Return UTF-8 text within size bytes, marking any truncation explicitly."""
+    raw = value.encode('utf-8')
+    if len(raw) <= size:
+        return value
+    return raw[:max(0, size - 3)].decode('utf-8', errors='ignore') + '…'
+
+
+def expansion_notice(message, budget):
+    """Bound a source-expansion diagnostic, counting coverage and the CLI newline."""
+    suffix = '\n' + COVERAGE
+    return bounded_text(message, budget - len(suffix.encode('utf-8')) - 1) + suffix
+
+
+def source_passage(check, ref):
+    """Verify one pinned reference and choose a passage from the verified byte buffer.
+
+    Return (metadata, numbered lines) without exposing changed, historically
+    mismatched, undecodable or unresolved originals. The shared SourceCheck owns
+    containment, read allowance and per-path buffer reuse.
+    """
+    from .context_passages import passage
+
+    state = check.status(ref['path'], ref['build_sha256'])
+    if state != 'verified':
+        return f'Source {state}; text withheld. {REBUILD}', []
+    if ref['sha256'] != ref['build_sha256']:
+        return 'Authored pin mismatch (historical revision); text withheld. Review pin; build and check.', []
+    raw = check.buffers[ref['path']]
+    try:
+        text = raw.decode('utf-8-sig').replace('\r\n', '\n').replace('\r', '\n')
+    except UnicodeDecodeError:
+        return 'UTF-8 decoding problem; text withheld.', []
+    count = text.count(ref['anchor'])
+    line = anchor_line(raw, ref['anchor'])
+    if line is None:
+        count = max(2, count) if count else 0
+    if count != 1:
+        return f'{"Missing" if count == 0 else "Ambiguous"} literal anchor ({count} matches); text withheld.', []
+    first, last, boundary = passage(text, ref['path'], ref['anchor'], line)
+    lines = text.splitlines()
+    return (f'Authored pin matching; current lines {first}–{last}; {boundary}.',
+            [f'{n}: {lines[n - 1]}' for n in range(first, last + 1)])
+
+
+def expand_sources(key, item, check, budget, *, source=None):
+    """Render direct evidence originals fairly within an inclusive UTF-8 stdout budget.
+
+    Allocate each source an equal preview opportunity before upgrading any source
+    to a larger passage. Complete units are preferred when they fit. Metadata and
+    oversized lines have explicit truncation labels; truncated locators are never
+    offered as executable commands. Selection reads only the chosen original.
+    """
+    refs = list(enumerate(item['sources'], 1))
+    if source is not None:
+        refs = [refs[source - 1]]
+    selector = source or 1
+    footer = (f'Omitted/clipped passages: repeat this show with --source {selector} --budget 16384.\n'
+              + COVERAGE)
+    compact = f'{bounded_text(key, 60)}: {len(refs)} source(s) omitted.\n' + footer
+    if len(compact.encode('utf-8')) + 1 > budget:
+        compact = f'Sources omitted. Use --source {selector} --budget 16384 on this evidence ID.\n' + COVERAGE
+    header = f'{key} — source {source}' if source is not None else (
+        f'{key} ({item["mode"]})\n{item["summary"]}\nScope: {item["scope"]}')
+    available = budget - len((header + '\n\n\n\n' + footer).encode('utf-8')) - 1
+    if available < 160 * len(refs):
+        return compact
+    entries = []
+    for number, ref in refs:
+        metadata, lines = source_passage(check, ref)
+        prefix = (f'Source {number}: {bounded_text(ref["path"], 220)}\n'
+                  f'Literal anchor: {bounded_text(ref["anchor"], 140)}\n{metadata}')
+        entries.append((prefix, lines))
+
+    def render(entry, allowance):
+        """Render a complete passage or explicitly clipped original-line prefix."""
+        prefix, lines = entry
+        full = '\n'.join([prefix, *lines])
+        if len(full.encode('utf-8')) <= allowance:
+            return full
+        start_line = lines[0].split(':', 1)[0] if lines else '1'
+        marker = (f'\nPassage clipped to budget; read full authored path '
+                  f'--line {start_line} --lines 200 to continue.')
+        room = allowance - len(marker.encode('utf-8'))
+        if len(prefix.encode('utf-8')) > room:
+            return bounded_text(prefix, max(3, room)) + marker
+        result = prefix
+        for line in lines:
+            if len((result + '\n' + line).encode('utf-8')) > room:
+                spare = room - len((result + '\n').encode('utf-8'))
+                if spare >= 32:
+                    result += '\n' + bounded_text(line, spare - 20) + ' [line truncated]'
+                break
+            result += '\n' + line
+        return result + marker
+
+    # Count separators independently so every trial renderer receives a real cap.
+    available -= 2 * (len(entries) - 1)
+    available -= len(str(refs[-1][0])) - len(str(selector))
+    share = min(650, available // len(entries))
+    blocks = [render(entry, share) for entry in entries]
+    remaining = available - sum(len(block.encode('utf-8')) for block in blocks)
+    upgrades = sorted(range(len(entries)), key=lambda i: (
+                      'complete supported unit' not in entries[i][0],
+                      len('\n'.join([entries[i][0], *entries[i][1]]).encode('utf-8'))
+                      - len(blocks[i].encode('utf-8'))))
+    for i in upgrades:
+        entry = entries[i]
+        allowance = len(blocks[i].encode('utf-8')) + remaining
+        replacement = render(entry, allowance)
+        remaining -= len(replacement.encode('utf-8')) - len(blocks[i].encode('utf-8'))
+        blocks[i] = replacement
+    clipped = [number for (number, _), block in zip(refs, blocks) if 'clipped to budget' in block]
+    if clipped:
+        footer = footer.replace(f'--source {selector}', f'--source {clipped[0]}')
+    if not clipped:
+        footer = 'All selected source results returned.\n' + COVERAGE
+    return header + '\n\n' + '\n\n'.join(blocks) + '\n\n' + footer

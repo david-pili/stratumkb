@@ -307,12 +307,26 @@ def main(root, argv=None):
     q=sp.add_parser('read'); q.add_argument('path'); q.add_argument('--line',type=int,default=1); q.add_argument('--lines',type=int,default=45)
     q=sp.add_parser('goal'); q.add_argument('query'); q.add_argument('--limit',type=int,choices=range(1,6),default=3)
     q=sp.add_parser('show'); q.add_argument('id'); q.add_argument('--target-build')
+    selectors = q.add_mutually_exclusive_group()
+    selectors.add_argument('--sources', action='store_true')
+    selectors.add_argument('--source', type=int)
+    q.add_argument('--budget', type=packet_budget)
     q=sp.add_parser('history'); q.add_argument('query'); q.add_argument('--target-build')
     q.add_argument('--limit',type=int,choices=range(1,6),default=3)
     q=sp.add_parser('context'); q.add_argument('query'); q.add_argument('--target-build')
     q.add_argument('--budget',type=packet_budget,default=knowledge.OUTPUT_LIMIT)
     q.add_argument('--exclude',action='extend',nargs='+',default=[],metavar='ID')
     a=ap.parse_args(argv)
+    if a.cmd == 'show':
+        expanding = a.sources or a.source is not None
+        if a.budget is not None and not expanding:
+            ap.error('--budget requires --sources or --source')
+        if expanding:
+            if knowledge.record_type(a.id) != 'evidence':
+                ap.error('source expansion requires an evidence ID')
+            for feature in ('exact_lookup', 'research_history', 'original_reads'):
+                features.require(root, feature)
+        a.budget = knowledge.OUTPUT_LIMIT if a.budget is None else a.budget
     if a.cmd == 'features':
         report = features.inspect(root)
         print(json.dumps(report, indent=2) if a.json else '\n'.join(
@@ -376,7 +390,8 @@ def main(root, argv=None):
             report = knowledge.query(root, c, a.cmd, target, getattr(a, 'limit', 3),
                                      budget=getattr(a, 'budget', knowledge.OUTPUT_LIMIT),
                                      exclude=[key.casefold() for key in getattr(a, 'exclude', []) if key],
-                                     target_build=getattr(a, 'target_build', None))
+                                     target_build=getattr(a, 'target_build', None),
+                                     sources=getattr(a, 'sources', False), source=getattr(a, 'source', None))
             sys.stdout.buffer.write((report + '\n').encode('utf-8'))
         elif a.cmd=='cvar':
             row=c.execute('SELECT * FROM cvars WHERE name=? COLLATE NOCASE',(a.name,)).fetchone()

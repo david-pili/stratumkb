@@ -1,5 +1,33 @@
 # Implementation handoff
 
+## Direct evidence source expansion
+
+Implemented `show evidence:ID --sources [--budget BYTES]` and `--source N`.
+CLI and callable policy gates precede original access; stale record/taxonomy
+checks protect selectors. `context_knowledge.SourceCheck` retains one bounded
+verified buffer per path, shared by hashing, anchor resolution and display.
+Current drift and historical pin mismatch withhold text without repinning.
+`context_passages.py` provides conservative Lua function boundaries independent
+of domain adapters; uncertain or other anchors use labeled context windows.
+Output includes source numbers, pin/boundary status, byte-bounded previews and
+continuation guidance. Ordinary show matches pre-change HEAD byte for byte.
+
+Validation uses a fresh wheel installation under `/tmp/stratum-expansion-venv`;
+the operational installation was not replaced. Both regression suites pass,
+and installed real-case acceptance matches all 22 original lines at 104–125:
+all-sources output is 5,997 bytes, source 4 is 1,936 bytes. All authored pins,
+originals and STALKER index hashes were preserved. The tooling reference and
+self-index were regenerated and checked after the coherent batch. See
+[detailed validation](validation.md#direct-evidence-source-expansion) for test
+counts, baseline identities, reproduction and allocation experiments.
+
+This completes the scoped direct-expansion increment. Lua boundary recognition
+is not full syntax validation; long passages can require focused selection or
+numbered read. No helper traversal, additional language parsers, automatic claim
+grading, M2, runtime behavior or productivity measurement is claimed. Those
+remain separate authorization boundaries; no user-dependent check remains for
+this increment.
+
 ## Structured CVar reference construction
 
 Added `stratum author ref --cvar NAME` with optional `--unpinned`. The Unreal Engine adapter resolves an exact case-sensitive cache name, selects a unique printable original field, and strictly verifies the file digest before returning the existing reference shape. CLI dispatch requires the Unreal Engine profile and both references/CVar feature switches. Missing or duplicate names, ambiguous fields and source drift fail explicitly. The original PATH ANCHOR form remains supported. See [validation](validation.md#structured-cvar-reference-construction).

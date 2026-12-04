@@ -240,3 +240,76 @@ The shared catalog notice now describes the query's skipped full input scan and 
 Disposable copied engineering workspace acceptance used separate CLI processes: build/check followed by show, goal, history, a goal miss and a minimum 256-byte context packet. All emitted the shared notice; UTF-8 counts including final newlines stayed within limits (minimum packet: 138 bytes). Editing the selected cited `src/stratumkb/context_knowledge.py` produced `Source changed`; editing unrelated `docs/retrieval.md` after a fresh build/check retained the query-scope notice and the next check reported that stale path. Temporary reproduction and logs: `/tmp/verify-freshness.py`, `/tmp/stratum-freshness-acceptance.log`.
 
 Validation passed: 75 tool/package tests against the candidate wheel/source distribution with the local build wheelhouse, and 17 consolidation tests. Tooling reference generation and independent freshness check passed. Final engineering build/check verified 67 source hashes. Existing SQLite ResourceWarnings were non-failing. Initial isolated build failed fetching dependencies; the successful build used `--no-isolation` with available local dependencies.
+
+## Direct evidence source expansion
+
+Implemented the [accepted increment](evidence-source-expansion.md) on 2026-12-03.
+Production dispatch is in `context_index.main` and `context_knowledge.query`;
+`SourceCheck` retains the verified buffers used by `source_passage` and
+`expand_sources`. `context_passages` supplies the domain-independent conservative
+Lua boundary recognizer. Regression coverage is in `tools/test_context_expansion.py`
+and `tools/test_context_passages.py`.
+
+Before implementation, `/tmp/stratum-expansion-baseline` captured a disposable
+engineering workspace with five pinned references, two anchors in one Lua file,
+a conditional/callback function at lines 104–125 in position four, and prose.
+Its `expected.json` stores source identities/ranges; `ordinary-show.txt` stores
+the operational CLI baseline. That installation still used the older coverage
+wording. A separate comparison against the pre-change Git HEAD package confirms
+ordinary show is byte-for-byte unchanged by this increment
+(`head-ordinary-show.txt`). The fixture is synthetic; it measures no runtime
+behavior or productivity.
+
+The real baseline and final acceptance used the STALKER knowledge root
+`/var/home/dpilibosian/Projects/stratum/stalker2-knowledge`, the Unreal Engine
+profile, and `UNREAL_ENGINE_MODS_ROOT=/var/home/dpilibosian/Projects/stalker2-mods`:
+
+```sh
+stratum --knowledge-root "$STALKER_KNOWLEDGE" check
+stratum --knowledge-root "$STALKER_KNOWLEDGE" show evidence:fsr-cvar-write-path
+stratum --knowledge-root "$STALKER_KNOWLEDGE" read projects/FSRControlPanel/source/FSRControlPanel/Scripts/engine.lua --line 104 --lines 22
+stratum --knowledge-root "$STALKER_KNOWLEDGE" show evidence:fsr-cvar-write-path --sources --budget 6000
+stratum --knowledge-root "$STALKER_KNOWLEDGE" show evidence:fsr-cvar-write-path --source 4 --budget 6000
+```
+
+All 521 input hashes verified before using the real catalog. Every authored pin
+matched its original before acceptance. The engine original's SHA-256 remains
+`cc529e15bbadc9904df794a9ae8f0294ce00abe16647c5911db2ecdbfb0eee0b`;
+the two main.lua pins share
+`eec90a5018d99647d0d809fa64f07318bfcd23cc36593d29d787021c511264ff`.
+The installed candidate returned every numbered line of the existing 22-line
+read, including line 124's final return and line 125's closing token. All-sources
+stdout was 5,997 bytes; source 4 was 1,936 bytes and contained no other passages
+or repeated summary. Authored record, all five originals, database and input
+manifest hashes were unchanged afterward. Detailed temporary output and pin
+identities are in `/tmp/stratum-expansion-real-acceptance.json` and the baseline
+directory; reproducible behavior lives in the regression fixtures.
+
+The first equal-share allocator let an earlier large function consume the
+remaining bytes and clipped source 4. The final allocator caps initial previews,
+then prefers complete supported units in increasing additional byte cost before
+spending leftovers. It remains deterministic and gives every selected reference
+a preview opportunity. Lua recognition is conservative lexical/block inspection,
+not full syntax validation; uncertain state, unsupported declarations and other
+file types use labeled anchor windows. Long lines and locators can still need
+focused selection or numbered read. This does not implement helper traversal,
+additional language parsers, claim grading, M2 or runtime measurement.
+
+Final validation: 88 tool/package tests passed using the fresh external wheel
+installation, with `STRATUM_TEST_WHEEL`, `STRATUM_TEST_SDIST` and
+`STRATUM_TEST_BUILD_WHEELS=/tmp/stratum-build-wheels` selecting candidate artifacts.
+All 17 consolidation tests passed; that suite was reused after changes confined
+to retrieval. Existing non-failing SQLite ResourceWarnings remain. Installed
+regressions exercise default/minimum/maximum budgets, multibyte long lines and
+paths, executed source selectors, matching/current/historical pins, missing and
+unreadable files, missing/duplicate (including overlapping) anchors, containment,
+aggregate read allowance, selected-only reads, per-path buffer reuse, disabled
+features, unchanged inventories and domain-import guards. The Lua tests cover
+nested callbacks/blocks, quoted/comment/long-bracket keywords, declarations
+inside long literals and uncertain closures. Full logs are temporarily retained
+as `/tmp/stratum-expansion-tools-final.log` and
+`/tmp/stratum-expansion-consolidation.log`.
+
+The candidate generated and separately checked the tooling reference, then
+published one coherent self-index build and passed `check`. No operational
+installation, source pin, game runtime or corpus artifact was changed.

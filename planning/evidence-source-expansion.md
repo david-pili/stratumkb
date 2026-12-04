@@ -1,6 +1,6 @@
 # Expand pinned evidence into bounded source passages
 
-**Decision.** Accept for a scoped implementation. An agent with an exact evidence ID already knows which originals matter. Following its pins in one opt-in CLI operation advances progressive disclosure, source inspection and evidence reuse. The agent still judges whether the passage supports the observation under its recorded scope. This is a retrieval increment independent of M2. Implementation is proposed.
+**Decision.** Accept for a scoped implementation. An agent with an exact evidence ID already knows which originals matter. Following its pins in one opt-in CLI operation advances progressive disclosure, source inspection and evidence reuse. The agent still judges whether the passage supports the observation under its recorded scope. This is a retrieval increment independent of M2. Implemented and validated; see [validation](validation.md#direct-evidence-source-expansion) and the current [handoff](handoff.md#direct-evidence-source-expansion).
 
 ## Reproduced baseline
 

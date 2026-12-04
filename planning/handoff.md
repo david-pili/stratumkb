@@ -12,10 +12,14 @@ of domain adapters; uncertain or other anchors use labeled context windows.
 Output includes source numbers, pin/boundary status, byte-bounded previews and
 continuation guidance. Ordinary show matches pre-change HEAD byte for byte.
 
-Validation uses a fresh wheel installation under `/tmp/stratum-expansion-venv`;
-the operational installation was not replaced. Both regression suites pass,
+Validation uses a fresh wheel installation under `/tmp/stratum-expansion-venv`.
+The refined wheel is now installed in the operational
+`~/.local/share/stratum/venv`; all installed production Python bytes match this
+checkout. Resolved Lua boundaries are distinct from displayed completeness,
+clipped results offer a copyable focused show command, and show help documents
+the 1-based reference index and UTF-8 byte budget. Both regression suites pass,
 and installed real-case acceptance matches all 22 original lines at 104–125:
-all-sources output is 5,997 bytes, source 4 is 1,936 bytes. All authored pins,
+all-sources output is 5,997 bytes, source 4 is 1,945 bytes after the output refinement. All authored pins,
 originals and STALKER index hashes were preserved. The tooling reference and
 self-index were regenerated and checked after the coherent batch. See
 [detailed validation](validation.md#direct-evidence-source-expansion) for test

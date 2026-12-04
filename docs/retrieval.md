@@ -87,8 +87,10 @@ Missing, unreadable, oversized, undecodable and unresolved originals produce
 individual diagnostics while other selected references remain eligible.
 
 A uniquely resolved anchor always supports a labeled context window. Named Lua
-functions can yield a complete supported unit, including nested blocks and
-callbacks. The conservative lexer scans prior context and ignores strings and
+functions can resolve a unit boundary, including nested blocks and
+callbacks. The resolved unit and line range are separate from the displayed
+passage status: clipped text is explicitly labeled incomplete, even when the
+function boundary is known. The conservative lexer scans prior context and ignores strings and
 comments, including long brackets. Uncertain lexical or block state falls back
 to anchor context with a reason. This is a boundary recognizer, not a Lua syntax
 validator or claim grader; other languages and interior anchors use context.
@@ -97,7 +99,7 @@ The output budget includes metadata, numbered lines, notices, separators and
 the final newline. Each reference gets a preview opportunity before remaining
 space goes to complete passages that fit. Small budgets return omission guidance.
 Oversized paths, anchors and lines are explicitly truncated for display; they
-are not offered as executable commands. Follow the source selector on the same
-ID with a larger budget, or use the full original locator with numbered `read`
+are not offered as executable commands. Follow the copyable `stratum show evidence:ID --source N --budget 16384`
+continuation for a focused larger budget, or use the full original locator with numbered `read`
 for remaining lines (at most 200 per read). At the maximum expansion budget,
 long passages can still require `read`. Ordinary `show` keeps its existing cap.

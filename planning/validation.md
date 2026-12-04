@@ -313,3 +313,29 @@ as `/tmp/stratum-expansion-tools-final.log` and
 The candidate generated and separately checked the tooling reference, then
 published one coherent self-index build and passed `check`. No operational
 installation, source pin, game runtime or corpus artifact was changed.
+
+
+### Output refinement and operational installation
+
+On 2026-12-04, installed the refined wheel from
+`/tmp/stratum-expansion-refined-dist/stratumkb-0.1.0-py3-none-any.whl` into the
+operational `~/.local/share/stratum/venv` after all 89 tool/package tests passed.
+All installed production Python files match the checkout byte for byte.
+Ordinary show remains byte-identical to the preceding commit. The unaffected
+17-test consolidation result was reused.
+
+The real source-4 case at a 1,000-byte budget returns 997 bytes and identifies
+`Resolved unit: Lua function, lines 104–125` followed by
+`Displayed passage incomplete.` It offers the copyable command
+`stratum show evidence:fsr-cvar-write-path --source 4 --budget 16384`, replacing
+the broad 200-line read fallback. Regression coverage executes that focused
+continuation and checks complete output, budget bounds and help text. Show help
+now describes `--source` as a 1-based reference index and documents UTF-8 byte
+units, the 256–16384 limits and the 2500 default.
+
+Operational installed-CLI acceptance again matches every line of the existing
+22-line read: all-sources output is 5,997 bytes and source 4 is 1,945 bytes.
+The authored record, five originals, database and manifest remain unchanged.
+The tooling reference was regenerated and separately checked, followed by a
+coherent self-index build/check. The regression log is
+`/tmp/stratum-expansion-refined-tests.log`.

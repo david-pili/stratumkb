@@ -25,7 +25,7 @@ end
 function M.after() end
 '''
         self.assertEqual(passage(text, 'engine.lua', 'function M.write', 1)[:2], (1, 16))
-        self.assertIn('complete supported unit', passage(text, 'engine.lua', 'function M.write', 1)[2])
+        self.assertIn('resolved unit: Lua function', passage(text, 'engine.lua', 'function M.write', 1)[2])
 
     def test_declarations_inside_long_literals_are_context(self):
         for prefix, suffix in [('[=[\n', ']=]\n'), ('--[==[\n', ']==]\n')]:

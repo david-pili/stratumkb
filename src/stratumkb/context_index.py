@@ -308,9 +308,11 @@ def main(root, argv=None):
     q=sp.add_parser('goal'); q.add_argument('query'); q.add_argument('--limit',type=int,choices=range(1,6),default=3)
     q=sp.add_parser('show'); q.add_argument('id'); q.add_argument('--target-build')
     selectors = q.add_mutually_exclusive_group()
-    selectors.add_argument('--sources', action='store_true')
-    selectors.add_argument('--source', type=int)
-    q.add_argument('--budget', type=packet_budget)
+    selectors.add_argument('--sources', action='store_true', help='expand direct pinned evidence references')
+    selectors.add_argument('--source', type=int, metavar='N',
+                           help='expand reference N (1-based reference index)')
+    q.add_argument('--budget', type=packet_budget, metavar='BYTES',
+                   help='expansion output budget in UTF-8 bytes (256–16384; default: 2500)')
     q=sp.add_parser('history'); q.add_argument('query'); q.add_argument('--target-build')
     q.add_argument('--limit',type=int,choices=range(1,6),default=3)
     q=sp.add_parser('context'); q.add_argument('query'); q.add_argument('--target-build')

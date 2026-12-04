@@ -83,6 +83,28 @@ class EvidenceExpansion(unittest.TestCase):
             self.show(*args, success=False)
         self.assertEqual(before, self.inventory())
 
+    def test_clipped_heading_focused_continuation_and_help(self):
+        text = '\n' * 103 + 'function M.write(value)\n' + ' value = value + 1\n' * 40 + 'end\n'
+        self.put('originals/engine.lua', text)
+        self.item['sources'][3]['sha256'] = knowledge.digest(text.encode())
+        self.save()
+        self.build()
+        output = self.show('--source', '4', '--budget', '1000')
+        self.assertIn('Resolved unit: Lua function, lines 104–145', output)
+        self.assertIn('Displayed passage incomplete.', output)
+        self.assertNotIn('complete supported unit', output)
+        self.assertNotIn('--lines 200', output)
+        command = 'stratum show evidence:fixture --source 4 --budget 16384'
+        self.assertIn(command, output)
+        complete = self.show(*command.split()[3:])
+        self.assertIn('Displayed passage complete.', complete)
+        self.assertIn('145: end', complete)
+        help_text = self.cli(self.root, 'context_index', 'show', '--help', env=self.env)
+        self.assertIn('1-based reference index', help_text)
+        self.assertIn('UTF-8 bytes', help_text)
+        self.assertIn('256–16384', help_text)
+        self.assertIn('default: 2500', help_text)
+
     def test_current_and_historical_drift_withhold_originals(self):
         self.put('originals/engine.lua', 'function M.write()\n SECRET_CURRENT_BYTES()\nend\n')
         output = self.show('--source', '4')

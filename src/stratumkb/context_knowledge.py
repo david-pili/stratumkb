@@ -1019,7 +1019,10 @@ def source_passage(check, ref):
         return f'{"Missing" if count == 0 else "Ambiguous"} literal anchor ({count} matches); text withheld.', []
     first, last, boundary = passage(text, ref['path'], ref['anchor'], line)
     lines = text.splitlines()
-    return (f'Authored pin matching; current lines {first}–{last}; {boundary}.',
+    location = (f'Resolved unit: Lua function, lines {first}–{last}'
+                if boundary == 'resolved unit: Lua function' else
+                f'Current lines {first}–{last}; {boundary}')
+    return (f'Authored pin matching; {location}.',
             [f'{n}: {lines[n - 1]}' for n in range(first, last + 1)])
 
 
@@ -1035,8 +1038,10 @@ def expand_sources(key, item, check, budget, *, source=None):
     if source is not None:
         refs = [refs[source - 1]]
     selector = source or 1
-    footer = (f'Omitted/clipped passages: repeat this show with --source {selector} --budget 16384.\n'
-              + COVERAGE)
+    command = f'stratum show {key} --source {selector} --budget 16384'
+    continuation = (command if len(command.encode('utf-8')) <= 120 else
+                    f'repeat this show with --source {selector} --budget 16384')
+    footer = f'Omitted/clipped passages: {continuation}\n' + COVERAGE
     compact = f'{bounded_text(key, 60)}: {len(refs)} source(s) omitted.\n' + footer
     if len(compact.encode('utf-8')) + 1 > budget:
         compact = f'Sources omitted. Use --source {selector} --budget 16384 on this evidence ID.\n' + COVERAGE
@@ -1055,12 +1060,13 @@ def expand_sources(key, item, check, budget, *, source=None):
     def render(entry, allowance):
         """Render a complete passage or explicitly clipped original-line prefix."""
         prefix, lines = entry
+        if lines:
+            prefix += '\nDisplayed passage complete.'
         full = '\n'.join([prefix, *lines])
         if len(full.encode('utf-8')) <= allowance:
             return full
-        start_line = lines[0].split(':', 1)[0] if lines else '1'
-        marker = (f'\nPassage clipped to budget; read full authored path '
-                  f'--line {start_line} --lines 200 to continue.')
+        prefix = prefix.replace('Displayed passage complete.', 'Displayed passage incomplete.')
+        marker = '\nPassage clipped to budget.'
         room = allowance - len(marker.encode('utf-8'))
         if len(prefix.encode('utf-8')) > room:
             return bounded_text(prefix, max(3, room)) + marker
@@ -1081,7 +1087,7 @@ def expand_sources(key, item, check, budget, *, source=None):
     blocks = [render(entry, share) for entry in entries]
     remaining = available - sum(len(block.encode('utf-8')) for block in blocks)
     upgrades = sorted(range(len(entries)), key=lambda i: (
-                      'complete supported unit' not in entries[i][0],
+                      'Resolved unit: Lua function' not in entries[i][0],
                       len('\n'.join([entries[i][0], *entries[i][1]]).encode('utf-8'))
                       - len(blocks[i].encode('utf-8'))))
     for i in upgrades:

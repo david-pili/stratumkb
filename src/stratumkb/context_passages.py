@@ -132,7 +132,7 @@ def passage(text, path, anchor, line):
     reason = 'unsupported file type or interior anchor'
     if path.lower().endswith('.lua') and '\n' not in anchor:
         try:
-            return line, lua_function_end(text, line), 'complete supported unit (Lua function)'
+            return line, lua_function_end(text, line), 'resolved unit: Lua function'
         except UncertainLua as error:
             reason = str(error)
     return first, last, 'anchor context: ' + reason

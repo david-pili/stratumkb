@@ -102,16 +102,94 @@ def linked_paths(root, selected):
     return sorted(seen)
 
 
-def check(root, names):
-    """Validate selected records and forward dependencies without publishing an index.
+def validate_taxonomy(root):
+    """Validate context/knowledge/taxonomy.json schema and facet uniqueness."""
+    taxonomy, sha, size = knowledge.load_json(root, knowledge.TAXONOMY)
+    knowledge.fields(taxonomy, ("schema_version", "domains", "mechanisms"))
 
-    Names must identify JSON records directly under context/knowledge/. Build an
-    in-memory catalog with required taxonomy and any referenced CVar cache entries,
-    then strictly verify pins/anchors on selected records. Return counts of selected
-    records, dependencies and checked references. Linked historical pins are not
-    all strictly rechecked. Raise on invalid inputs; write no catalog files.
+    def facet(value):
+        """Validate an independent taxonomy facet entry with exactly an id and label."""
+        knowledge.fields(value, ("id", "label"))
+        knowledge.slug(value["id"])
+        knowledge.string(value["label"])
+
+    for key in ("domains", "mechanisms"):
+        knowledge.sequence(taxonomy[key], facet)
+        seen = {item["id"] for item in taxonomy[key]}
+        knowledge.require(len(seen) == len(taxonomy[key]), f"duplicate {key} ID")
+    return taxonomy, sha, size
+
+
+def resolve_batch_references(root, text, *, unpinned=False):
+    """Resolve tab-delimited PATH<tab>ANCHOR[<tab>MODE] batch lines with a shared file cache.
+
+    Skip blank or whitespace-only lines while preserving 1-based line numbers for
+    diagnostics. Collect all parsing and reference validation errors across all
+    lines before raising ValueError.
+    """
+    cache = {}
+    items = []
+    errors = []
+    nonempty = 0
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        nonempty += 1
+        parts = line.split("\t")
+        if len(parts) < 2 or len(parts) > 3:
+            errors.append(f"line {lineno}: expected PATH<tab>ANCHOR")
+            continue
+        path, anchor = parts[0], parts[1]
+        if not path.strip() or not anchor.strip():
+            errors.append(f"line {lineno}: path and anchor must be nonempty")
+            continue
+        line_unpinned = unpinned
+        if len(parts) == 3:
+            mode = parts[2].strip()
+            if mode in ("unpinned", "--unpinned"):
+                line_unpinned = True
+            elif mode in ("pinned", "--pinned"):
+                if unpinned:
+                    errors.append(f"line {lineno}: cannot request pinned mode when --unpinned is set")
+                    continue
+                line_unpinned = False
+            else:
+                errors.append(f"line {lineno}: unsupported batch mode '{mode}'")
+                continue
+        item = {"path": path, "anchor": anchor}
+        try:
+            sha, _, _ = knowledge.inspect_reference(root, item, pinned=False, strict=True, cache=cache)
+        except (OSError, ValueError) as error:
+            errors.append(f"line {lineno}: {error}")
+            continue
+        if not line_unpinned:
+            item["sha256"] = sha
+        items.append(item)
+    if errors:
+        raise ValueError("\n".join(errors))
+    if nonempty == 0:
+        raise ValueError("batch input contains no reference lines")
+    return items
+
+
+def check(root, names=None):
+    """Validate selected or all authored records and forward links without publishing an index.
+
+    When names is empty or omitted, discover all JSON record files directly under
+    context/knowledge/ (excluding taxonomy.json). Always validate taxonomy.json,
+    even when zero record files exist. Build an in-memory catalog with any
+    referenced CVar cache entries, then strictly verify pins/anchors on selected
+    records. Return counts of selected records, dependencies and checked
+    references. Linked historical pins are not all strictly rechecked. Raise on
+    invalid inputs; write no catalog files.
     """
     features.require(root, 'local_validation')
+    if not names:
+        names = sorted(
+            p.relative_to(root).as_posix()
+            for p in (root / knowledge.DIRECTORY).glob("*.json")
+            if p.is_file() and p.name != "taxonomy.json"
+        )
     selected = []
     for name in names:
         path = knowledge.workspace_path(root, name)
@@ -120,6 +198,8 @@ def check(root, names):
         knowledge.require(path.is_file(), f"missing record: {name}")
         selected.append(path)
     paths = linked_paths(root, selected)
+    if not paths:
+        validate_taxonomy(root)
     with closing(sqlite3.connect(":memory:")) as db:
         indexed = {}
         if legacy_profile():
@@ -180,14 +260,23 @@ def main(root, argv=None):
         action="store_true",
         help="omit sha256 for question routes or implementation leads (applies the same suffix and unique-anchor rules)",
     )
-    validate = sub.add_parser("check", help="check selected records and forward links, without rebuilding")
-    validate.add_argument("paths", nargs="+")
+    ref.add_argument(
+        "--batch",
+        action="store_true",
+        help="read PATH<tab>ANCHOR[<tab>MODE] lines from stdin and output a JSON array",
+    )
+    validate = sub.add_parser("check", help="check selected or all records and forward links, without rebuilding")
+    validate.add_argument("paths", nargs="*")
     args = parser.parse_args(argv)
     if args.command == 'ref':
-        if args.cvar is not None and (args.path is not None or args.anchor is not None):
-            parser.error('ref --cvar NAME cannot be combined with PATH ANCHOR')
-        if args.cvar is None and (args.path is None or args.anchor is None):
-            parser.error('ref requires PATH ANCHOR or --cvar NAME')
+        if args.batch:
+            if args.cvar is not None or args.path is not None or args.anchor is not None:
+                parser.error('ref --batch cannot be combined with PATH, ANCHOR, or --cvar')
+        else:
+            if args.cvar is not None and (args.path is not None or args.anchor is not None):
+                parser.error('ref --cvar NAME cannot be combined with PATH ANCHOR')
+            if args.cvar is None and (args.path is None or args.anchor is None):
+                parser.error('ref requires PATH ANCHOR, --cvar NAME, or --batch')
     try:
         features.require(root, {'types': 'templates', 'schema': 'templates', 'template': 'templates',
                                 'ref': 'references', 'check': 'local_validation'}[args.command])
@@ -198,19 +287,24 @@ def main(root, argv=None):
         elif args.command == "template":
             print(json.dumps(template(root, args.kind, args.id), indent=2, ensure_ascii=False))
         elif args.command == "ref":
-            if args.cvar is not None:
-                knowledge.require(legacy_profile(), 'ref --cvar requires the unreal-engine profile')
-                features.require(root, 'cvar_lookup')
-                from .context_unreal_engine import cvar_reference
-                item, line = cvar_reference(root, args.cvar)
+            if args.batch:
+                items = resolve_batch_references(root, sys.stdin.read(), unpinned=args.unpinned)
+                print(json.dumps(items, indent=2, ensure_ascii=False))
+                print(f"Resolved {len(items)} reference(s).", file=sys.stderr)
             else:
-                item = {"path": args.path, "anchor": args.anchor}
-                sha, _, line = knowledge.inspect_reference(root, item, pinned=False, strict=True)
-                item['sha256'] = sha
-            if args.unpinned:
-                del item['sha256']
-            print(json.dumps(item, indent=2, ensure_ascii=False))
-            print(f"Resolved line {line}.", file=sys.stderr)
+                if args.cvar is not None:
+                    knowledge.require(legacy_profile(), 'ref --cvar requires the unreal-engine profile')
+                    features.require(root, 'cvar_lookup')
+                    from .context_unreal_engine import cvar_reference
+                    item, line = cvar_reference(root, args.cvar)
+                else:
+                    item = {"path": args.path, "anchor": args.anchor}
+                    sha, _, line = knowledge.inspect_reference(root, item, pinned=False, strict=True)
+                    item['sha256'] = sha
+                if args.unpinned:
+                    del item['sha256']
+                print(json.dumps(item, indent=2, ensure_ascii=False))
+                print(f"Resolved line {line}.", file=sys.stderr)
         else:
             if not (root / knowledge.TAXONOMY).is_file():
                 parser.exit(1, f"Missing {knowledge.TAXONOMY}. Run stratum demo DEST "

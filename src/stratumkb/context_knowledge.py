@@ -494,12 +494,16 @@ def candidates(target, rows, *, objective=True, exact=True, history=True):
     return sorted(matches)
 
 
-def capped_output(blocks):
-    """Fit complete report blocks under OUTPUT_LIMIT bytes with coverage and omission notices."""
+def capped_output(blocks, max_bytes=OUTPUT_LIMIT):
+    """Fit complete report blocks under max_bytes UTF-8 bytes with coverage and omission notices."""
+    if max_bytes is None:
+        return "\n".join([COVERAGE, *blocks])
+    require(isinstance(max_bytes, int) and not isinstance(max_bytes, bool) and max_bytes >= MIN_PACKET,
+            f"max-bytes must be at least {MIN_PACKET} UTF-8 bytes")
     lines = [COVERAGE]
     size = len((COVERAGE + "\n").encode("utf-8"))
-    notice = "Some entries omitted to fit the 2,500-byte limit."
-    space = OUTPUT_LIMIT - len((notice + "\n").encode("utf-8"))
+    notice = f"Some entries omitted to fit the {max_bytes:,}-byte limit."
+    space = max_bytes - len((notice + "\n").encode("utf-8"))
     omitted = False
     for block in blocks:
         length = len((block + "\n").encode("utf-8"))
@@ -511,6 +515,20 @@ def capped_output(blocks):
     if omitted:
         lines.append(notice)
     return "\n".join(lines)
+
+
+def suggest_record_ids(target, rows, *, include_history):
+    """Return sorted catalog IDs sharing target's slug, respecting history visibility."""
+    raw_slug = target.partition(":")[2] if ":" in target else target
+    slug_key = raw_slug.strip().casefold()
+    if not slug_key:
+        return []
+    return [
+        key for key in sorted(rows)
+        if key != "taxonomy"
+        and (record_type(key) == "capability" or include_history)
+        and key.partition(":")[2].casefold() == slug_key
+    ]
 
 
 def packet_output(blocks, budget, excluded, locators):
@@ -543,25 +561,31 @@ def packet_output(blocks, budget, excluded, locators):
     return "\n".join(lines)
 
 
-def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), target_build=None, sources=False, source=None):
+def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), target_build=None, sources=False, source=None, max_bytes=OUTPUT_LIMIT):
     """Render goal, show, history or context results from the generated catalog.
 
     Use query-local selected-source checks, explicit evidence/history status and
-    bounded output; context also supports exclusions and a byte budget. Optional
-    legacy routes can suggest CVar/subsystem/metadata leads on a curated miss.
-    Show sources/source expand only direct pinned evidence originals from verified
-    buffers; source is a one-based authored index and budget includes stdout newline.
-    Target-build matching is literal applicability information, not compatibility.
-    Raise if the catalog table is absent; do not rebuild or mutate authored inputs.
+    bounded output; show also accepts max_bytes (or None for unlimited output),
+    and context also supports exclusions and a byte budget. Optional legacy
+    routes can suggest CVar/subsystem/metadata leads on a curated miss. Show
+    sources/source expand only direct pinned evidence originals from verified
+    buffers; source is a one-based authored index and budget includes stdout
+    newline. Target-build matching is literal applicability information, not
+    compatibility. Raise if the catalog table is absent; do not rebuild or
+    mutate authored inputs.
     """
     expanding = sources or source is not None
     if expanding:
         require(command == 'show' and record_type(target) == 'evidence',
                 'Source expansion requires show evidence:ID.')
         require(not (sources and source is not None), 'Conflicting source selectors.')
+        require(max_bytes == OUTPUT_LIMIT, 'Conflicting output cap selectors.')
         require(MIN_PACKET <= budget <= MAX_PACKET, 'Invalid expansion byte budget.')
         for feature in ('exact_lookup', 'research_history', 'original_reads'):
             features.require(root, feature)
+    if command == 'show' and not expanding and max_bytes is not None:
+        require(isinstance(max_bytes, int) and not isinstance(max_bytes, bool) and max_bytes >= MIN_PACKET,
+                f'max-bytes must be at least {MIN_PACKET} UTF-8 bytes')
     policy = features.inspect(root)['effective']
     gate = {'show': 'exact_lookup', 'history': 'research_history', 'context': 'context_packets'}
     if command in gate:
@@ -888,10 +912,16 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
     stale = record_status("taxonomy") if "taxonomy" in rows else None
     if stale:
         return (expansion_notice(stale, budget) if expanding else
-                packet([[stale]]) if command == "context" else capped_output([stale]))
+                packet([[stale]]) if command == "context" else
+                capped_output([stale], max_bytes=max_bytes if command == "show" else OUTPUT_LIMIT))
     if command == "show":
         if target == "taxonomy" or target not in rows:
-            return capped_output(["Unknown record ID. Use goal to find stable catalog IDs."])
+            suggestions = suggest_record_ids(target, rows, include_history=policy["research_history"])
+            if suggestions:
+                message = f"Unknown record ID '{target}'. Did you mean {', '.join(suggestions)}? Use goal to find stable catalog IDs."
+            else:
+                message = "Unknown record ID. Use goal to find stable catalog IDs."
+            return expansion_notice(message, budget) if expanding else capped_output([message], max_bytes=max_bytes)
         item = rows[target][2]
         if record_type(target) in HISTORY_TYPES:
             features.require(root, "research_history")
@@ -905,7 +935,7 @@ def query(root, db, command, target, limit, *, budget=OUTPUT_LIMIT, exclude=(), 
             return expand_sources(target, item, check, budget, source=source)
         details = (capability_details(item, full=True) if target.startswith("capability:")
                    else research_details(target, full=True))
-        return capped_output(details)
+        return capped_output(details, max_bytes=max_bytes)
 
     matches = candidates(target, rows, objective=policy['objective_matching'],
                          exact=policy['exact_lookup'], history=policy['research_history'])

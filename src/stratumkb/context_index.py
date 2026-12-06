@@ -5,13 +5,15 @@ import os
 from contextlib import closing, nullcontext
 from pathlib import Path, PurePosixPath
 
+from . import context_incremental as incremental
 from . import context_knowledge as knowledge
 from . import context_features as features
+from . import context_search as search_mod
 from .context_paths import is_external_path, legacy_profile, workspace_path
 
 CONFIG = 'context/workspace.json'
-SOURCE_SUFFIXES = frozenset('c cc cpp h hpp cs go java js jsx kt lua mjs php proto py rb rs sh sql swift ts tsx vue svelte'.split())
-DOC_SUFFIXES = frozenset({'.md', '.mdx', '.rst', '.adoc'})
+SOURCE_SUFFIXES = incremental.SOURCE_SUFFIXES
+DOC_SUFFIXES = incremental.DOC_SUFFIXES
 ENGINEERING_SUFFIXES = (knowledge.TEXT_SUFFIXES | DOC_SUFFIXES
                         | {'.' + suffix for suffix in SOURCE_SUFFIXES | {'toml', 'yaml', 'yml'}}) - {'.log'}
 SKIP_DIRECTORIES = {'node_modules', '__pycache__'}
@@ -112,14 +114,9 @@ def connect(root):
     if not (root / 'context/reference.sqlite3').exists():
         raise ValueError(f'Missing text index. Run stratum build in a configured workspace. {SETUP}')
     return sqlite3.connect((root / 'context/reference.sqlite3').resolve().as_uri() + '?mode=ro', uri=True)
-def build(root):
-    """Stage and publish the text index, catalog, manifest and navigation sidecars.
-
-    Validate required inputs, build SQLite in a temporary sibling file, then replace
-    published files. Clean staged files on failure and print indexed counts on
-    success. Publication uses sequential replacements; checks detect interrupted
-    generation coupling. Serialize builds; no build lock is acquired here.
-    """
+def _build_full(root, quiet=False):
+    """Stage and publish the text index, catalog, manifest and navigation sidecars without locking."""
+    root = Path(root)
     require_text_inputs(root)
     (root / 'context').mkdir(exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=(root / 'context'), prefix='.reference-', suffix='.sqlite3', delete=False) as staged_db:
@@ -137,13 +134,39 @@ def build(root):
                 ((root / 'context') / 'cvar-prefixes.tsv').unlink(missing_ok=True)
     finally:
         temp.unlink(missing_ok=True)
-    print(message)
+    if not quiet:
+        print(message)
+    return message
+
+
+def build(root, *, changed=False, quiet=False):
+    """Stage and publish the text index, catalog, manifest and navigation sidecars.
+
+    Acquire the per-workspace build lock once and run either a full build or an
+    incremental refresh (falling back to a full build when existing artifacts are
+    missing or incompatible). Print summary counts unless quiet is True, and
+    return the summary message.
+    """
+    root = Path(root)
+    with incremental.build_lock(root):
+        if changed:
+            return incremental.build_changed(
+                root,
+                files_fn=files,
+                require_inputs_fn=require_text_inputs,
+                config_fn=engineering_config,
+                full_build_fn=_build_full,
+                quiet=quiet,
+            )
+        return _build_full(root, quiet=quiet)
+
 
 def stage_index(root, c, staging):
     """Populate a staging SQLite connection and sidecar directory from originals.
 
-    Extract contiguous searchable chunks and heuristic symbols, validate authored
-    records, and fingerprint inputs/configuration/sidecars in a coupled manifest.
+    Extract contiguous searchable chunks and heuristic symbols via
+    context_incremental, record meta_files entries, validate authored records,
+    and fingerprint inputs/configuration/sidecars in a coupled manifest.
     Commit the connection and return (summary, sidecar names). Profile-specific
     CVar indexing is optional; no runtime execution or behavior is inferred.
     """
@@ -151,42 +174,30 @@ def stage_index(root, c, staging):
     if legacy:
         from .context_unreal_engine import CVAR_CACHE, create_cvar_table, index_cvars, cvar_prefixes
         create_cvar_table(c)
+    else:
+        CVAR_CACHE = None
     c.execute('CREATE VIRTUAL TABLE search USING fts5(kind UNINDEXED,title,path UNINDEXED,line UNINDEXED,body, tokenize="unicode61")')
+    c.execute(incremental.META_TABLE_SQL)
     manifest=[]; docs=[]; modules=[]; cvcount=0
     config = None if legacy else engineering_config(root)
     for rel, p in files(root, legacy, config):
-        raw=p.read_bytes(); text=raw.decode('utf-8-sig',errors='replace'); lines=text.splitlines()
-        manifest.append({'path':rel,'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()})
+        raw=p.read_bytes()
+        sha=hashlib.sha256(raw).hexdigest()
+        manifest.append({'path':rel,'bytes':len(raw),'sha256':sha})
         if legacy and rel == CVAR_CACHE:
+            lines=raw.decode('utf-8-sig',errors='replace').splitlines()
             cvcount = index_cvars(c, lines)
+            c.execute(
+                'INSERT INTO meta_files(path, sha256, bytes, kind, doc_line, module_line) '
+                'VALUES(?,?,?,?,?,?)',
+                (rel, sha, len(raw), 'cvar', None, None),
+            )
             continue
-        if legacy:
-            is_doc = (rel.startswith('reference/ue4ss/docs/') or '/ue4ss/Docs/' in rel
-                      or (rel.startswith('reference/ue4ss/agent-guide/') and p.suffix == '.md'))
-            is_source = p.suffix.lower().lstrip('.') in SOURCE_SUFFIXES
-        else:
-            is_doc = p.suffix.lower() in DOC_SUFFIXES
-            is_source = p.suffix.lower().lstrip('.') in SOURCE_SUFFIXES
-        kind = 'doc' if is_doc else 'source' if is_source else 'notes'
-        heading=next((l.lstrip('# ').strip() for l in lines if l.startswith('#')),p.stem)
-        if kind=='doc':
-            desc=next((clean(l) for l in lines if l.strip() and not l.startswith(('#','|','```','-','>'))),'')
-            docs.append(f'{heading}\t{rel}\t{desc[:180]}')
-        if kind=='source':
-            symbols=[]
-            for n,l in enumerate(lines,1):
-                m=re.match(r'\s*(?:(?:local )?function\s+([\w.:]+)|def\s+([\w]+)|class\s+([\w]+)|struct\s+([\w]+))',l)
-                if m: symbols.append(f'{next(v for v in m.groups() if v)}:{n}')
-            modules.append(f'{rel}\t'+', '.join(symbols))
-        # Exact contiguous source chunks. No prose/code rewritten or discarded.
-        start=0
-        while start<len(lines):
-            end=start; size=0
-            while end<len(lines) and (size+len(lines[end])<1800 or end==start):
-                if end>start+3 and lines[end].startswith('##'): break
-                size+=len(lines[end])+1; end+=1
-            c.execute('INSERT INTO search VALUES(?,?,?,?,?)',(kind,heading,rel,start+1,'\n'.join(lines[start:end])))
-            start=end
+        _, doc_line, module_line = incremental.index_non_cvar_file(c, rel, p, raw, legacy=legacy)
+        if doc_line is not None:
+            docs.append(doc_line)
+        if module_line is not None:
+            modules.append(module_line)
     indexed=c.execute('SELECT count(*) FROM search').fetchone()[0]
     entries = {entry['path']: entry for entry in manifest}
     if config is not None:
@@ -207,6 +218,7 @@ def stage_index(root, c, staging):
         (staging / name).write_bytes(content.encode('utf-8'))
     metadata = {
         'profile': 'unreal-engine' if legacy else 'engineering',
+        'index_format': incremental.INDEX_FORMAT,
         'inputs': manifest,
         **({'cvars': cvcount} if legacy else {}),
         'search_chunks': indexed,
@@ -287,6 +299,28 @@ def packet_budget(value):
     return budget
 
 
+def max_bytes_limit(value):
+    """Parse a UTF-8 byte cap >= MIN_PACKET for ordinary show output, or raise ArgumentTypeError."""
+    try:
+        limit = int(value)
+    except ValueError:
+        limit = 0
+    if limit < knowledge.MIN_PACKET:
+        raise argparse.ArgumentTypeError(f'max-bytes must be at least {knowledge.MIN_PACKET} UTF-8 bytes')
+    return limit
+
+
+def context_lines_count(value):
+    """Parse a bounded --context-lines count (0..50) or raise argparse.ArgumentTypeError."""
+    try:
+        count = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError('context-lines must be 0..50') from None
+    if not 0 <= count <= 50:
+        raise argparse.ArgumentTypeError('context-lines must be 0..50')
+    return count
+
+
 
 def main(root, argv=None):
     """Parse and dispatch generic index/retrieval commands and optional domain commands.
@@ -296,7 +330,12 @@ def main(root, argv=None):
     CLI constraints and missing resources fail rather than imply domain coverage.
     """
     ap=argparse.ArgumentParser(description=__doc__); sp=ap.add_subparsers(dest='cmd',required=True)
-    sp.add_parser('build'); sp.add_parser('check')
+    q=sp.add_parser('build')
+    q.add_argument('--changed', action='store_true',
+                   help='incrementally re-index only added, modified, or deleted inputs when compatible')
+    q=sp.add_parser('check')
+    q.add_argument('--exit-zero-on-stale', '--warn-only', action='store_true', dest='exit_zero_on_stale',
+                   help='exit 0 when the index is stale; still fail on missing index or config errors')
     q=sp.add_parser('features'); q.add_argument('--json', action='store_true')
     kinds = ['doc', 'source', 'notes']
     if legacy_profile():
@@ -304,6 +343,17 @@ def main(root, argv=None):
         add_commands(sp)
         kinds.append('cvar')
     q=sp.add_parser('search'); q.add_argument('query'); q.add_argument('--kind',choices=kinds); q.add_argument('--limit',type=int,default=5); q.add_argument('--chars',type=int,default=850)
+    q.add_argument('--path', dest='path_prefix', metavar='PREFIX',
+                   help='filter results to logical paths starting with PREFIX')
+    search_modes = q.add_mutually_exclusive_group()
+    search_modes.add_argument('--files-only', action='store_true',
+                              help='emit deduplicated matching paths one per line')
+    search_modes.add_argument('--compact', action='store_true',
+                              help='emit single-line summaries with resolved line numbers')
+    search_modes.add_argument('--context-lines', type=context_lines_count, metavar='N',
+                              help='show N surrounding lines (0..50) around each matched line')
+    q.add_argument('--refresh', action='store_true',
+                   help='incrementally refresh the index before searching')
     q=sp.add_parser('read'); q.add_argument('path'); q.add_argument('--line',type=int,default=1); q.add_argument('--lines',type=int,default=45)
     q=sp.add_parser('goal'); q.add_argument('query'); q.add_argument('--limit',type=int,choices=range(1,6),default=3)
     q=sp.add_parser('show'); q.add_argument('id'); q.add_argument('--target-build')
@@ -311,6 +361,10 @@ def main(root, argv=None):
     selectors.add_argument('--sources', action='store_true', help='expand direct pinned evidence references')
     selectors.add_argument('--source', type=int, metavar='N',
                            help='expand reference N (1-based reference index)')
+    selectors.add_argument('--full', action='store_true',
+                           help='disable the 2,500-byte truncation on ordinary show output')
+    selectors.add_argument('--max-bytes', type=max_bytes_limit, metavar='BYTES',
+                           help='ordinary show output limit in UTF-8 bytes (minimum 256)')
     q.add_argument('--budget', type=packet_budget, metavar='BYTES',
                    help='expansion output budget in UTF-8 bytes (256–16384; default: 2500)')
     q=sp.add_parser('history'); q.add_argument('query'); q.add_argument('--target-build')
@@ -319,6 +373,8 @@ def main(root, argv=None):
     q.add_argument('--budget',type=packet_budget,default=knowledge.OUTPUT_LIMIT)
     q.add_argument('--exclude',action='extend',nargs='+',default=[],metavar='ID')
     a=ap.parse_args(argv)
+    if a.cmd == 'search' and a.path_prefix is not None and not a.path_prefix:
+        ap.error('--path must not be empty')
     if a.cmd == 'show':
         expanding = a.sources or a.source is not None
         if a.budget is not None and not expanding:
@@ -362,8 +418,16 @@ def main(root, argv=None):
                       else metadata.detail(root, a.id, a.capture, a.offset, a.cmd == 'metadata-resolve'))
             sys.stdout.buffer.write(result.encode('utf-8'))
         return
-    if a.cmd=='build': build(root); return
-    if a.cmd=='check': raise SystemExit(check(root))
+    if a.cmd=='build': build(root, changed=a.changed); return
+    if a.cmd=='check':
+        try:
+            stale = check(root)
+        except ValueError as error:
+            if a.exit_zero_on_stale and str(error).startswith('STALE:'):
+                print(error)
+                return
+            raise
+        raise SystemExit(0 if a.exit_zero_on_stale else stale)
     if a.cmd=='read':
         if a.line<1 or not 1<=a.lines<=200: raise SystemExit('Use positive line and 1..200 lines')
         p = workspace_path(root, a.path)
@@ -379,6 +443,11 @@ def main(root, argv=None):
         for n,l in enumerate(raw.decode('utf-8', errors='replace').splitlines(),1):
             if a.line<=n<a.line+a.lines: print(f'{n}: {l}')
         return
+    if a.cmd == 'search':
+        if not 1 <= a.limit <= 30 or not 80 <= a.chars <= 6000:
+            raise SystemExit('limit must be 1..30; chars 80..6000')
+        if a.refresh:
+            build(root, changed=True, quiet=True)
     needs_index = not (a.cmd == 'context' and not any(
         features.enabled(root, key) for key in ('exact_lookup', 'objective_matching', 'research_history',
                                                'cvar_lookup')))
@@ -389,11 +458,15 @@ def main(root, argv=None):
             print(discover(root, c, a.query, a.group, a.role, a.limit, a.offset))
         elif a.cmd in ('goal', 'show', 'history', 'context'):
             target = a.id if a.cmd == 'show' else a.query
+            show_max_bytes = None if getattr(a, 'full', False) else (
+                a.max_bytes if getattr(a, 'max_bytes', None) is not None else knowledge.OUTPUT_LIMIT
+            )
             report = knowledge.query(root, c, a.cmd, target, getattr(a, 'limit', 3),
                                      budget=getattr(a, 'budget', knowledge.OUTPUT_LIMIT),
                                      exclude=[key.casefold() for key in getattr(a, 'exclude', []) if key],
                                      target_build=getattr(a, 'target_build', None),
-                                     sources=getattr(a, 'sources', False), source=getattr(a, 'source', None))
+                                     sources=getattr(a, 'sources', False), source=getattr(a, 'source', None),
+                                     max_bytes=show_max_bytes)
             sys.stdout.buffer.write((report + '\n').encode('utf-8'))
         elif a.cmd=='cvar':
             row=c.execute('SELECT * FROM cvars WHERE name=? COLLATE NOCASE',(a.name,)).fetchone()
@@ -401,29 +474,21 @@ def main(root, argv=None):
             name,origin,value,help_,path,line=row
             print(f'{name} = {value}\nCache origin marker: {origin}; snapshot, not a live reading or access flag.\n{path}:{line}\n{help_}')
         else:
-            if not 1<=a.limit<=30 or not 80<=a.chars<=6000: raise SystemExit('limit must be 1..30; chars 80..6000')
-            terms=re.findall(r'[\w.]+',a.query)
-            if not terms: raise SystemExit('Enter search terms')
-            query=' AND '.join('"'+t+'"' for t in terms)
-            sql='SELECT kind,title,path,line,snippet(search,4,"[", "]", " ... ",48) FROM search WHERE search MATCH ?'
-            params=[query]
-            if not features.enabled(root, 'cvar_lookup'):
-                sql += " AND kind != 'cvar'"
-            if not features.enabled(root, 'research_history'):
-                sql += " AND path NOT IN (SELECT path FROM knowledge WHERE id != 'taxonomy' AND id NOT LIKE 'capability:%')"
-            if a.kind: sql+=' AND kind=?'; params.append(a.kind)
-            sql+=' ORDER BY bm25(search),path,CAST(line AS INTEGER) LIMIT ?'; params.append(a.limit)
-            rows=c.execute(sql,params).fetchall()
-            external_sources = indexed_external_sources(root, c) if any(is_external_path(row[2]) for row in rows) else {}
-            source_check = knowledge.SourceCheck(root)
-            withheld = set()
-            for kind,title,path,line,excerpt in rows:
-                if is_external_path(path):
-                    state = source_check.status(path, external_sources.get(path))
-                    if state != 'verified':
-                        if path not in withheld:
-                            print(f'Source {state} [{path}]. {knowledge.REBUILD}')
-                            withheld.add(path)
-                        continue
-                print(f'[{kind}] {title}\n{path}:{line}\n{excerpt[:a.chars]}\n')
-            if not rows: print('No matches. Try fewer terms, a function name, or rg on context/*-index.tsv.')
+            lines, matched = search_mod.run_search(
+                root,
+                c,
+                a.query,
+                kind=a.kind,
+                limit=a.limit,
+                chars=a.chars,
+                path_prefix=a.path_prefix,
+                files_only=a.files_only,
+                compact=a.compact,
+                context_lines=a.context_lines,
+                cvar_enabled=features.enabled(root, 'cvar_lookup'),
+                history_enabled=features.enabled(root, 'research_history'),
+            )
+            for line in lines:
+                print(line)
+            if not matched:
+                print('No matches. Try fewer terms, a function name, or rg on context/*-index.tsv.')

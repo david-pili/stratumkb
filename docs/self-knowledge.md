@@ -12,8 +12,7 @@ current behavior against implementation and appropriate checks. Optional
 Unreal Engine profile implementation is searchable source, but its private artifacts are
 not present or required for this workspace.
 
-Run these commands from this checkout, setting the engineering profile for
-each process so an inherited domain profile cannot change the workflow:
+Run these commands from any directory by setting `STRATUMKB_KNOWLEDGE_ROOT` or passing `--knowledge-root PATH` (before or after the subcommand), and setting the engineering profile for each process so an inherited domain profile cannot change the workflow:
 
 ```sh
 export STRATUMKB_KNOWLEDGE_ROOT="$(pwd -P)"
@@ -26,8 +25,10 @@ STRATUMKB_PROFILE=engineering stratum search supersession --kind doc --limit 3 -
 STRATUMKB_PROFILE=engineering stratum search 'resolve portable' --kind doc --limit 3 --chars 600
 ```
 
+For fast refreshes after editing source or documentation files when an index already exists, run `STRATUMKB_PROFILE=engineering stratum build --changed` (which updates only changed files when compatible and safely falls back to a full build otherwise), followed by `STRATUMKB_PROFILE=engineering stratum check`. Use `stratum check --exit-zero-on-stale` (or `--warn-only`) when you want `STALE:` diagnostics printed without a nonzero exit code.
+
 Use `check` before the first indexed reuse; reuse that result while inputs
-remain unchanged. Review changed inputs and rebuild/check after a coherent
+remain unchanged. Review changed inputs and rebuild/check (`build --changed` or `build`, then `check`) after a coherent
 batch of source, documentation or knowledge changes. Generated indexes and
 sidecars remain ignored by Git and must be rebuilt in a fresh checkout.
 The configuration and future authored records are versioned.
@@ -48,8 +49,8 @@ locations for missing documentation or syntax errors, preserving prior output.
 Do not edit the generated reference or its hashes manually.
 
 Generate the reference before building the KB in a fresh checkout: the explicit
-configured file must exist. After production tool changes, regenerate, rebuild
-and check the index. Before indexed reuse of function documentation, run both
+configured file must exist. After production tool changes, regenerate (`stratum tooldocs`), rebuild (`stratum build --changed` or `stratum build`),
+and check (`stratum check`) the index. Before indexed reuse of function documentation, run both
 the generator's `--check` and the index's `check`. The generator check validates
 coverage and exact reference freshness without writing; an index check alone
 cannot detect a stale reference that was reindexed unchanged.

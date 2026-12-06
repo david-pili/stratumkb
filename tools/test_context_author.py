@@ -8,7 +8,8 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-from stratumkb.context_author import TYPES, check, main, schema, template
+from stratumkb.context_author import TYPES, check, main, resolve_batch_references, schema, template
+from stratumkb import context_knowledge as knowledge
 from stratumkb.context_knowledge import digest, inspect_reference
 
 
@@ -235,8 +236,172 @@ class AuthorTests(unittest.TestCase):
             main(self.root, ["ref", "--help"])
         self.assertEqual(caught.exception.code, 0)
         help_text = output.getvalue()
-        for expected in (".cc", ".cpp", ".h", ".hpp", ".lua", "2 MiB", "--unpinned"):
+        for expected in (".cc", ".cpp", ".h", ".hpp", ".lua", "2 MiB", "--unpinned", "--batch"):
             self.assertIn(expected, help_text)
+
+    def test_ref_batch_mixed_modes_blank_lines_and_shared_cache(self):
+        other = self.root / "research/extra.cpp"
+        other.write_text("int first_fn() { return 1; }\nint second_fn() { return 2; }\n", encoding="utf-8")
+        note_sha = digest(self.source.read_bytes())
+        cpp_sha = digest(other.read_bytes())
+        batch_input = "\n".join([
+            "",
+            "   ",
+            "research/note.txt\tUnique evidence line",
+            "\t   \t",
+            "research/extra.cpp\tint first_fn() { return 1; }\tunpinned",
+            "research/extra.cpp\tint second_fn() { return 2; }\t--pinned",
+            "research/note.txt\tOther line\t--unpinned",
+            "research/extra.cpp\tint first_fn() { return 1; }\tpinned",
+        ]) + "\n"
+        output, errors = StringIO(), StringIO()
+        with patch("stratumkb.context_knowledge.read_text", wraps=knowledge.read_text) as spy_read:
+            with patch("sys.stdin", StringIO(batch_input)):
+                with redirect_stdout(output), redirect_stderr(errors):
+                    main(self.root, ["ref", "--batch"])
+        # Only 2 distinct files read across 5 reference lines due to shared cache.
+        self.assertEqual(spy_read.call_count, 2)
+        items = json.loads(output.getvalue())
+        self.assertEqual(items, [
+            {"path": "research/note.txt", "anchor": "Unique evidence line", "sha256": note_sha},
+            {"path": "research/extra.cpp", "anchor": "int first_fn() { return 1; }"},
+            {"path": "research/extra.cpp", "anchor": "int second_fn() { return 2; }", "sha256": cpp_sha},
+            {"path": "research/note.txt", "anchor": "Other line"},
+            {"path": "research/extra.cpp", "anchor": "int first_fn() { return 1; }", "sha256": cpp_sha},
+        ])
+        self.assertIn("Resolved 5 reference(s).", errors.getvalue())
+
+    def test_ref_batch_unpinned_cli_flag(self):
+        batch_input = (
+            "research/note.txt\tUnique evidence line\n"
+            "research/note.txt\tOther line\tunpinned\n"
+            "research/note.txt\tOther line\t--unpinned\n"
+        )
+        output, errors = StringIO(), StringIO()
+        with patch("sys.stdin", StringIO(batch_input)):
+            with redirect_stdout(output), redirect_stderr(errors):
+                main(self.root, ["ref", "--batch", "--unpinned"])
+        self.assertEqual(json.loads(output.getvalue()), [
+            {"path": "research/note.txt", "anchor": "Unique evidence line"},
+            {"path": "research/note.txt", "anchor": "Other line"},
+            {"path": "research/note.txt", "anchor": "Other line"},
+        ])
+        self.assertIn("Resolved 3 reference(s).", errors.getvalue())
+
+    def test_ref_batch_collects_all_errors_and_preserves_line_numbers(self):
+        batch_input = "\n".join([
+            "",
+            "only_one_field",
+            "a\tb\tpinned\textra",
+            "\tUnique evidence line",
+            "research/note.txt\t   ",
+            "research/note.txt\tUnique evidence line\tbogus",
+            "research/note.txt\tmissing anchor",
+            "research/note.txt\tUnique evidence line",
+        ])
+        output, errors = StringIO(), StringIO()
+        with patch("sys.stdin", StringIO(batch_input)):
+            with redirect_stdout(output), redirect_stderr(errors), self.assertRaises(SystemExit) as caught:
+                main(self.root, ["ref", "--batch"])
+        self.assertEqual(caught.exception.code, 1)
+        self.assertEqual(output.getvalue(), "")
+        msg = errors.getvalue()
+        self.assertIn("Authoring error:", msg)
+        self.assertIn("line 2: expected PATH<tab>ANCHOR", msg)
+        self.assertIn("line 3: expected PATH<tab>ANCHOR", msg)
+        self.assertIn("line 4: path and anchor must be nonempty", msg)
+        self.assertIn("line 5: path and anchor must be nonempty", msg)
+        self.assertIn("line 6: unsupported batch mode 'bogus'", msg)
+        self.assertIn("line 7: missing anchor in research/note.txt", msg)
+
+    def test_ref_batch_unpinned_rejects_explicit_pinned_mode(self):
+        batch_input = "\nresearch/note.txt\tUnique evidence line\tpinned\nresearch/note.txt\tOther line\t--pinned\n"
+        with self.assertRaises(ValueError) as caught:
+            resolve_batch_references(self.root, batch_input, unpinned=True)
+        msg = str(caught.exception)
+        self.assertIn("line 2: cannot request pinned mode when --unpinned is set", msg)
+        self.assertIn("line 3: cannot request pinned mode when --unpinned is set", msg)
+
+    def test_ref_batch_empty_stdin_and_conflicting_arguments(self):
+        for empty in ("", "   \n\t\n"):
+            with self.subTest(empty=empty):
+                with self.assertRaisesRegex(ValueError, "batch input contains no reference lines"):
+                    resolve_batch_references(self.root, empty)
+                output, errors = StringIO(), StringIO()
+                with patch("sys.stdin", StringIO(empty)):
+                    with redirect_stdout(output), redirect_stderr(errors), self.assertRaises(SystemExit) as caught:
+                        main(self.root, ["ref", "--batch"])
+                self.assertEqual(caught.exception.code, 1)
+                self.assertEqual(output.getvalue(), "")
+                self.assertIn("batch input contains no reference lines", errors.getvalue())
+
+        for args in (
+            ["ref", "--batch", "research/note.txt"],
+            ["ref", "--batch", "research/note.txt", "Unique evidence line"],
+            ["ref", "--batch", "--cvar", "r.Test"],
+        ):
+            with self.subTest(args=args):
+                with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as caught:
+                    main(self.root, args)
+                self.assertEqual(caught.exception.code, 2)
+
+    def test_zero_arg_author_check_with_records(self):
+        ref = {"path": "research/note.txt", "anchor": "Unique evidence line",
+               "sha256": digest(self.source.read_bytes())}
+        observation = {**template(self.root, "evidence", "evidence:sample"), "title": "Observation",
+                       "summary": "A scoped static claim", "scope": "Fixture only", "mode": "static",
+                       "sources": [ref]}
+        self.record("observation.json", observation)
+        finding = {**template(self.root, "finding", "finding:sample"), "title": "Finding",
+                   "summary": "A scoped static claim", "scope": "Fixture only",
+                   "claim": "A scoped static claim", "validation": "supported",
+                   "evidence": ["evidence:sample"]}
+        self.record("finding.json", finding)
+
+        self.assertEqual(check(self.root), (2, 0, 1))
+        self.assertEqual(check(self.root, []), (2, 0, 1))
+        output = StringIO()
+        with redirect_stdout(output):
+            main(self.root, ["check"])
+        self.assertIn("Local check passed: 2 selected record(s), 0 linked record(s), 1 selected reference(s).",
+                      output.getvalue())
+
+    def test_zero_arg_author_check_empty_catalog_and_taxonomy_validation(self):
+        with patch.dict("os.environ", STRATUMKB_PROFILE="engineering"):
+            self.assertEqual(check(self.root), (0, 0, 0))
+            output = StringIO()
+            with redirect_stdout(output):
+                main(self.root, ["check"])
+            self.assertIn("Local check passed: 0 selected record(s), 0 linked record(s), 0 selected reference(s).",
+                          output.getvalue())
+
+            bad_taxonomies = [
+                "{not json",
+                json.dumps({"schema_version": 2, "domains": [{"id": "a", "label": "A"}],
+                            "mechanisms": [{"id": "b", "label": "B"}]}),
+                json.dumps({"schema_version": 1, "domains": [{"id": "a", "label": "A"}]}),
+                json.dumps({"schema_version": 1, "domains": [], "mechanisms": [{"id": "b", "label": "B"}]}),
+                json.dumps({"schema_version": 1,
+                            "domains": [{"id": "dup", "label": "A"}, {"id": "dup", "label": "B"}],
+                            "mechanisms": [{"id": "b", "label": "B"}]}),
+            ]
+            for payload in bad_taxonomies:
+                with self.subTest(payload=payload):
+                    (self.root / "context/knowledge/taxonomy.json").write_text(payload, encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        check(self.root)
+                    errors = StringIO()
+                    with redirect_stderr(errors), self.assertRaises(SystemExit) as caught:
+                        main(self.root, ["check"])
+                    self.assertEqual(caught.exception.code, 1)
+                    self.assertIn("Authoring error:", errors.getvalue())
+
+        (self.root / "context/knowledge/taxonomy.json").unlink()
+        errors = StringIO()
+        with redirect_stderr(errors), self.assertRaises(SystemExit) as caught:
+            main(self.root, ["check"])
+        self.assertEqual(caught.exception.code, 1)
+        self.assertIn("Missing context/knowledge/taxonomy.json", errors.getvalue())
 
 
 if __name__ == "__main__":

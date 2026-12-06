@@ -68,7 +68,7 @@ def source_root(knowledge_root):
         raise ValueError(guidance)
     try:
         candidate = outside_installation(configured)
-        knowledge = knowledge_root.resolve()
+        knowledge = Path(knowledge_root).resolve()
     except (OSError, RuntimeError) as error:
         raise ValueError(guidance) from error
     if not candidate.is_dir() or candidate.is_relative_to(knowledge) or knowledge.is_relative_to(candidate):
@@ -88,7 +88,7 @@ def mod_root(knowledge_root):
         raise ValueError(guidance)
     try:
         candidate = outside_installation(configured)
-        knowledge_root = knowledge_root.resolve()
+        knowledge_root = Path(knowledge_root).resolve()
         projects = (candidate / 'projects').resolve()
     except (OSError, RuntimeError) as error:
         raise ValueError(guidance) from error
@@ -115,7 +115,7 @@ def workspace_path(root, value):
         owner = source_root(root)
         relative = Path(*relative.parts[1:])
     else:
-        owner = mod_root(root) if legacy_profile() and is_mod_path(value) else root.resolve()
+        owner = mod_root(root) if legacy_profile() and is_mod_path(value) else Path(root).resolve()
     path = owner / relative
     try:
         contained = path.resolve().is_relative_to(owner)
@@ -132,6 +132,8 @@ KNOWLEDGE_ROOT_VARIABLE = 'STRATUMKB_KNOWLEDGE_ROOT'
 def outside_installation(path):
     """Reject data roots containing or contained by this interpreter's environment."""
     import sys
+    if isinstance(path, str) and not path:
+        raise ValueError('Path must not be empty.')
     environment = Path(sys.prefix).resolve()
     resolved = Path(path).resolve()
     if resolved.is_relative_to(environment) or environment.is_relative_to(resolved):
@@ -150,12 +152,19 @@ def knowledge_root(value=None):
         if not configured or not Path(configured).is_absolute():
             raise ValueError(f'Use --knowledge-root PATH or set {KNOWLEDGE_ROOT_VARIABLE} to an absolute path.')
         value = Path(configured)
+    elif isinstance(value, str) and not value:
+        raise ValueError(f'Use --knowledge-root PATH or set {KNOWLEDGE_ROOT_VARIABLE} to an absolute path.')
     root = outside_installation(value)
     if not root.is_dir():
         raise ValueError(f'Knowledge root must be an existing directory: {root}')
     if not (root / 'context').resolve().is_relative_to(root):
         raise ValueError('Knowledge context directory escapes its workspace')
     active = MOD_ROOT_VARIABLE if legacy_profile() else SOURCE_ROOT_VARIABLE
-    if os.environ.get(active):
-        outside_installation(os.environ[active])
+    if configured_active := os.environ.get(active):
+        if not Path(configured_active).is_absolute():
+            guidance = (f'Set {MOD_ROOT_VARIABLE} to the absolute path of the mod checkout.'
+                        if active == MOD_ROOT_VARIABLE
+                        else f'Set {SOURCE_ROOT_VARIABLE} to the absolute path of the source checkout.')
+            raise ValueError(guidance)
+        outside_installation(configured_active)
     return root

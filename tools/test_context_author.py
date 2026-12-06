@@ -188,6 +188,56 @@ class AuthorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "observation.json: expected fields.*missing: scope"):
             check(self.root, [path])
 
+    def test_ref_supports_cpp_suffixes_and_rejects_unsupported_suffix_with_diagnostics(self):
+        for suffix, line in (
+            (".hpp", "struct CvarStore {};\n"),
+            (".cpp", "void ipcRoot() {}\n"),
+            (".h", "int fsr_header_decl();\n"),
+            (".cc", "int fsr_impl() { return 1; }\n"),
+        ):
+            target = self.root / "research" / f"sample{suffix}"
+            target.write_text(f"// header\n{line}", encoding="utf-8")
+            rel = target.relative_to(self.root).as_posix()
+            anchor = line.strip()
+            with self.subTest(suffix=suffix):
+                pinned_out, pinned_err = StringIO(), StringIO()
+                with redirect_stdout(pinned_out), redirect_stderr(pinned_err):
+                    main(self.root, ["ref", rel, anchor])
+                pinned_ref = json.loads(pinned_out.getvalue())
+                self.assertEqual(pinned_ref, {"path": rel, "anchor": anchor, "sha256": digest(target.read_bytes())})
+                self.assertIn("Resolved line 2.", pinned_err.getvalue())
+
+                unpinned_out, unpinned_err = StringIO(), StringIO()
+                with redirect_stdout(unpinned_out), redirect_stderr(unpinned_err):
+                    main(self.root, ["ref", "--unpinned", rel, anchor])
+                unpinned_ref = json.loads(unpinned_out.getvalue())
+                self.assertEqual(unpinned_ref, {"path": rel, "anchor": anchor})
+                self.assertIn("Resolved line 2.", unpinned_err.getvalue())
+
+        for filename, expected_suffix in (("shot.png", ".png"), ("helper.dll", ".dll"), ("README", "(none)")):
+            bad = self.root / "research" / filename
+            bad.write_text("unique anchor\n", encoding="utf-8")
+            rel = bad.relative_to(self.root).as_posix()
+            for flags in ([], ["--unpinned"]):
+                with self.subTest(filename=filename, flags=flags):
+                    errors = StringIO()
+                    with redirect_stderr(errors), self.assertRaises(SystemExit):
+                        main(self.root, ["ref", *flags, rel, "unique anchor"])
+                    message = errors.getvalue()
+                    self.assertIn(f"unsupported citation suffix '{expected_suffix}'", message)
+                    self.assertIn(rel, message)
+                    self.assertIn(".hpp", message)
+                    self.assertIn(".cpp", message)
+
+    def test_ref_help_documents_allowed_suffixes_and_size_limit(self):
+        output = StringIO()
+        with redirect_stdout(output), self.assertRaises(SystemExit) as caught:
+            main(self.root, ["ref", "--help"])
+        self.assertEqual(caught.exception.code, 0)
+        help_text = output.getvalue()
+        for expected in (".cc", ".cpp", ".h", ".hpp", ".lua", "2 MiB", "--unpinned"):
+            self.assertIn(expected, help_text)
+
 
 if __name__ == "__main__":
     unittest.main()

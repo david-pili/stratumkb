@@ -153,11 +153,33 @@ def main(root, argv=None):
     draft = sub.add_parser("template", help="print a JSON draft; fill placeholders before checking")
     draft.add_argument("kind", choices=TYPES)
     draft.add_argument("id")
-    ref = sub.add_parser("ref", help="print a source reference after a unique literal anchor check")
-    ref.add_argument("path", nargs='?')
-    ref.add_argument("anchor", nargs='?')
+    allowed_suffixes = ", ".join(sorted(knowledge.TEXT_SUFFIXES))
+    read_limit_mib = knowledge.READ_LIMIT // (1024 * 1024)
+    ref = sub.add_parser(
+        "ref",
+        help="print a source reference after a unique literal anchor check",
+        description=(
+            "Construct a pinned or unpinned source reference after verifying workspace containment, "
+            f"an allowed text suffix, the {read_limit_mib} MiB file size limit, and a unique literal anchor."
+        ),
+        epilog=(
+            f"Allowed cited text suffixes: {allowed_suffixes}. "
+            f"Maximum file size: {read_limit_mib} MiB. "
+            "--unpinned omits sha256 but applies the same suffix, size, and unique-anchor rules."
+        ),
+    )
+    ref.add_argument(
+        "path",
+        nargs='?',
+        help=f"workspace-relative path using an allowed cited text suffix ({allowed_suffixes}) within {read_limit_mib} MiB",
+    )
+    ref.add_argument("anchor", nargs='?', help="unique literal substring in the target file")
     ref.add_argument("--cvar", metavar='NAME', help="resolve an exact CVar from the Unreal Engine cache")
-    ref.add_argument("--unpinned", action="store_true", help="for question routes or implementation leads")
+    ref.add_argument(
+        "--unpinned",
+        action="store_true",
+        help="omit sha256 for question routes or implementation leads (applies the same suffix and unique-anchor rules)",
+    )
     validate = sub.add_parser("check", help="check selected records and forward links, without rebuilding")
     validate.add_argument("paths", nargs="+")
     args = parser.parse_args(argv)

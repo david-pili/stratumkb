@@ -9,6 +9,7 @@ and implements historical CVar cache indexing, validation and rendering.
 from . import context_features as features
 import collections
 import json
+import os
 import re
 from pathlib import Path
 
@@ -21,6 +22,7 @@ CORPUS = 'reference/game-metadata/stalker2'
 CAPTURES = ('clean-menu', 'clean-ingame', 'modded-ingame')
 SOURCE_FILES = tuple('projects/FSRControlPanel/source/FSRControlPanel/Scripts/' + name + '.lua'
                      for name in ('main', 'panel', 'engine', 'fsr_properties', 'rex_properties'))
+SKIP_DIRECTORIES = frozenset({'archives', 'build', 'vendor', 'private', 'node_modules', '__pycache__'})
 
 
 def unescape(value):
@@ -168,18 +170,48 @@ def cvar_details(item, db, check):
 def files(root):
     """Return selected legacy documentation, mod sources and the CVar cache by logical path.
 
-    Use a separate mod root, skip unsupported/archive inputs and omit bundled docs
-    identical to canonical copies. This optional corpus discovery is not used by
-    the engineering profile and does not restore unavailable local resources.
+    Use a separate mod root, skip unsupported, archive, build, vendor, private and
+    hidden inputs and omit bundled docs identical to canonical copies. This optional
+    corpus discovery is not used by the engineering profile and does not restore
+    unavailable local resources.
     """
     mods = mod_root(root)
     found = {}
-    for folder in ['reference/ue4ss/docs', 'projects/FSRControlPanel', 'profiles/graphics', 'benchmarks/reports', 'reference/ue4ss/distributions/dev-4.0.0', 'reference/ue4ss/dev-runtime.md', 'reference/ue4ss/agent-guide']:
+    allowed_suffixes = knowledge.TEXT_SUFFIXES - {'.log', '.tsv'}
+    folders = [
+        'reference/ue4ss/docs',
+        'projects/FSRControlPanel',
+        'projects/FSRPanelOverlay',
+        'research',
+        'profiles/graphics',
+        'benchmarks/reports',
+        'reference/ue4ss/distributions/dev-4.0.0',
+        'reference/ue4ss/dev-runtime.md',
+        'reference/ue4ss/agent-guide',
+    ]
+    for folder in folders:
         owner = mods if is_mod_path(folder) else root
         base = workspace_path(root, folder)
-        for p in ([base] if base.is_file() else base.rglob('*')):
+        if not base.exists():
+            continue
+        if base.is_file():
+            candidates = [base]
+        else:
+            candidates = []
+            for directory, dirs, names in os.walk(base):
+                parent = Path(directory)
+                dirs[:] = sorted(
+                    name for name in dirs
+                    if not name.startswith('.') and name not in SKIP_DIRECTORIES
+                )
+                for name in sorted(names):
+                    if not name.startswith('.'):
+                        candidates.append(parent / name)
+        for p in candidates:
             relative = p.relative_to(owner)
-            if not p.is_file() or 'archives' in relative.parts or p.suffix.lower() not in knowledge.TEXT_SUFFIXES - {'.log', '.tsv'}:
+            if (not p.is_file()
+                    or any(part.startswith('.') or part in SKIP_DIRECTORIES for part in relative.parts)
+                    or p.suffix.lower() not in allowed_suffixes):
                 continue
             path = workspace_path(root, relative.as_posix())
             if 'Docs' in relative.parts:

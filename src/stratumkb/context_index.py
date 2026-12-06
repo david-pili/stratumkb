@@ -163,7 +163,7 @@ def stage_index(root, c, staging):
         if legacy:
             is_doc = (rel.startswith('reference/ue4ss/docs/') or '/ue4ss/Docs/' in rel
                       or (rel.startswith('reference/ue4ss/agent-guide/') and p.suffix == '.md'))
-            is_source = p.suffix in {'.lua', '.c', '.py', '.js', '.sh'}
+            is_source = p.suffix.lower().lstrip('.') in SOURCE_SUFFIXES
         else:
             is_doc = p.suffix.lower() in DOC_SUFFIXES
             is_source = p.suffix.lower().lstrip('.') in SOURCE_SUFFIXES
@@ -175,7 +175,7 @@ def stage_index(root, c, staging):
         if kind=='source':
             symbols=[]
             for n,l in enumerate(lines,1):
-                m=re.match(r'\s*(?:(?:local )?function\s+([\w.:]+)|def\s+([\w]+)|class\s+([\w]+))',l)
+                m=re.match(r'\s*(?:(?:local )?function\s+([\w.:]+)|def\s+([\w]+)|class\s+([\w]+)|struct\s+([\w]+))',l)
                 if m: symbols.append(f'{next(v for v in m.groups() if v)}:{n}')
             modules.append(f'{rel}\t'+', '.join(symbols))
         # Exact contiguous source chunks. No prose/code rewritten or discarded.

@@ -196,6 +196,90 @@ class ProfileBoundaries(unittest.TestCase):
         self.assertIn('help\ttext', self.cli(self.root, 'context_index', 'show',
                                            self.capability['id'], env=env))
 
+    def test_unreal_indexes_fsr_panel_overlay_research_and_skips_excluded_dirs(self):
+        env = checkout_environment(self.mods, legacy=True)
+        overlay_files = {
+            'projects/FSRPanelOverlay/source/FSRPanelOverlay/Native/cvar_store.hpp':
+                'struct CvarStore {\n    int count = 0;\n};\n',
+            'projects/FSRPanelOverlay/source/FSRPanelOverlay/Native/overlay.cpp':
+                'class OverlayHost {\n};\nvoid ipcRoot() {}\n',
+            'projects/FSRPanelOverlay/source/FSRPanelOverlay/Scripts/main.lua':
+                'local function publishSnapshot()\nend\n',
+            'projects/FSRPanelOverlay/build/generated.cpp':
+                'struct IgnoredBuildSymbol {};\n',
+            'projects/FSRPanelOverlay/vendor/imgui.hpp':
+                'struct IgnoredVendorSymbol {};\n',
+            'projects/FSRPanelOverlay/archives/old.md':
+                '# IgnoredArchiveToken\n',
+            'projects/FSRPanelOverlay/.hidden/secret.md':
+                '# IgnoredHiddenDirToken\n',
+        }
+        for rel, body in overlay_files.items():
+            path = self.mods / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body, encoding='utf-8')
+
+        self.put('research/panel-notes/design.md', '# Panel Design\nUniqueResearchToken\n')
+        self.put('research/panel-notes/private/secret.md', '# Private\nSecretPrivateToken\n')
+        self.put('research/panel-notes/.hidden.txt', 'HiddenFileToken\n')
+
+        self.cli(self.root, 'context_index', 'build', env=env)
+        self.assertIn('Fresh:', self.cli(self.root, 'context_index', 'check', env=env))
+
+        indexed_paths = {
+            entry['path']
+            for entry in json.loads((self.root / 'context/sources.json').read_text(encoding='utf-8'))['inputs']
+        }
+        for expected in (
+            'projects/FSRPanelOverlay/source/FSRPanelOverlay/Native/cvar_store.hpp',
+            'projects/FSRPanelOverlay/source/FSRPanelOverlay/Native/overlay.cpp',
+            'projects/FSRPanelOverlay/source/FSRPanelOverlay/Scripts/main.lua',
+            'research/panel-notes/design.md',
+        ):
+            self.assertIn(expected, indexed_paths)
+        for skipped in (
+            'projects/FSRPanelOverlay/build/generated.cpp',
+            'projects/FSRPanelOverlay/vendor/imgui.hpp',
+            'projects/FSRPanelOverlay/archives/old.md',
+            'projects/FSRPanelOverlay/.hidden/secret.md',
+            'research/panel-notes/private/secret.md',
+            'research/panel-notes/.hidden.txt',
+        ):
+            self.assertNotIn(skipped, indexed_paths)
+
+        source_map = (self.root / 'context/source-map.tsv').read_text(encoding='utf-8')
+        self.assertIn(
+            'projects/FSRPanelOverlay/source/FSRPanelOverlay/Native/cvar_store.hpp\tCvarStore:1',
+            source_map,
+        )
+        self.assertIn(
+            'projects/FSRPanelOverlay/source/FSRPanelOverlay/Native/overlay.cpp\tOverlayHost:1',
+            source_map,
+        )
+        self.assertIn(
+            'projects/FSRPanelOverlay/source/FSRPanelOverlay/Scripts/main.lua\tpublishSnapshot:1',
+            source_map,
+        )
+
+        self.assertIn(
+            'cvar_store.hpp',
+            self.cli(self.root, 'context_index', 'search', 'CvarStore', '--kind', 'source', env=env),
+        )
+        self.assertIn(
+            'overlay.cpp',
+            self.cli(self.root, 'context_index', 'search', 'ipcRoot', '--kind', 'source', env=env),
+        )
+        self.assertIn(
+            'main.lua',
+            self.cli(self.root, 'context_index', 'search', 'publishSnapshot', '--kind', 'source', env=env),
+        )
+        self.assertIn(
+            'research/panel-notes/design.md',
+            self.cli(self.root, 'context_index', 'search', 'UniqueResearchToken', env=env),
+        )
+        for hidden_token in ('IgnoredBuildSymbol', 'IgnoredVendorSymbol', 'IgnoredArchiveToken', 'SecretPrivateToken', 'HiddenFileToken'):
+            self.assertIn('No matches.', self.cli(self.root, 'context_index', 'search', hidden_token, env=env))
+
 
 if __name__ == '__main__':
     unittest.main()

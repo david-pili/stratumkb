@@ -17,7 +17,7 @@ MIN_PACKET = 256
 MAX_PACKET = 16384
 COVERAGE = "This query skips the full input scan. stratum check verifies index membership and hashes."
 REBUILD = "Run check, review the inputs, then rebuild."
-TEXT_SUFFIXES = {".md", ".txt", ".log", ".lua", ".c", ".py", ".js", ".sh", ".ini", ".cfg", ".json", ".tsv"}
+TEXT_SUFFIXES = {".md", ".txt", ".log", ".lua", ".c", ".cc", ".cpp", ".h", ".hpp", ".py", ".js", ".sh", ".ini", ".cfg", ".json", ".tsv"}
 HISTORY_TYPES = ("evidence", "experiment", "finding", "question")
 FINDING_OUTCOMES = {
     "runtime_observed": "positive",
@@ -219,7 +219,9 @@ def inspect_reference(root, ref, *, pinned, strict=False, cache=None):
     fields(ref, ("path", "anchor", "sha256") if pinned else ("path", "anchor"))
     string(ref["anchor"])
     path = workspace_path(root, ref["path"])
-    require(path.suffix.lower() in TEXT_SUFFIXES, "expected a cited text source")
+    require(path.suffix.lower() in TEXT_SUFFIXES,
+            f"unsupported citation suffix '{path.suffix.lower() or '(none)'}' for {ref['path']} "
+            f"(expected one of {', '.join(sorted(TEXT_SUFFIXES))})")
     if cache is None:
         cache = {}
     if path not in cache:
